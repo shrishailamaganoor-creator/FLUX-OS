@@ -4,7 +4,7 @@
 
 - **Live Web App (PWA):** [https://shrishailamaganoor-creator.github.io/FLUX-OS/](https://shrishailamaganoor-creator.github.io/FLUX-OS/)
 - **Repository:** [https://github.com/shrishailamaganoor-creator/FLUX-OS](https://github.com/shrishailamaganoor-creator/FLUX-OS)
-- **Architecture:** React 19 + TypeScript + Vite + Tailwind CSS v4 (plus precompiled static bundle in `./compiled/`)
+- **Architecture:** React 19 + TypeScript + Vite + Tailwind CSS v4 + Recharts (plus precompiled static bundle in `./compiled/`)
 - **Persistence:** 100% Local-First (`localStorage` + `IndexedDB`) · Zero Backend · Zero Cloud Database · `$0` Operating Cost
 - **Offline & Installable:** Progressive Web App (`manifest.webmanifest`, clean installed app title **`FLUX`**, Network-First Service Worker `sw.js` `flux-v3.6.0`, and smart single-button device installer in **System Core**)
 - **Design System:** 2 Calibrated Engineering Themes (`Direction A: Obsidian Precision`, `Direction B: Editorial Paper`)
@@ -48,6 +48,7 @@ Most student productivity tools are passive containers—blank note pages or gen
    - **02 // Instant Telemetry Capture:** Rapid omnibox + Quick Scratchpad (`<textarea>`) and Live Note Pad (`contenteditable`) with full Voice Dictation HUD support.
    - **03 // Priority Mission & Deadline Queue:** Unified priority queue that automatically surfaces nearby pending **Exams & Assignment Submissions** (`daysRemaining <= 7`) alongside active missions in the same row format, ranked by closest deadline proximity.
    - **Streak // Per Habit**, **Countdown Readout**, and **04 // Deep Work Focus Engine**.
+   - **Task Completion Trends (`src/components/TaskCompletionTrends.tsx` & `src/utils/taskTrends.ts` — Recharts):** Interactive daily productivity analyzer aggregating completions across Missions (with automatic `completedAt` date stamping), Dayflow schedule blocks, and Submissions. Includes **7D / 14D / 30D** time windows, a 4-column tabular KPI strip (*Completed + period delta*, *Daily Average + best day*, *Completion Rate*, *Peak Weekday + active streak*), three Recharts modes (**Daily Trend** stacked bars + 3-day rolling average curve, **Completion Rate** area chart with 75% reference line, and **Weekday Rhythm** Mon–Sun bar chart), theme-aware tooltips with Deep Work minutes, and a reversible **Preview Sample Trends** mode when empty.
 2. **Dayflow (`04 // Structured Timeline & Availability Planner` — `DayflowView`)**
    - **Dayflow Hub Switcher (`DAYFLOW HUB`):** Top Execution-Hub-style pill bar switching between **`Timeline & Inbox`** and **`Exams & Submissions`**.
    - **View Switcher & Header:** Segmented toggle between **Day**, **Week**, and **Month** views, quick **Today** jump, `< / >` period steppers, **Mon–Sun Week Strip** with color-coded item indicator dots, and **Configure Timetable / Hours** gear modal (`wakeStartHour` – `wakeEndHour` + weekly class manager).
@@ -66,7 +67,7 @@ Most student productivity tools are passive containers—blank note pages or gen
    - **Collapsible Inbox Tray:** Unscheduled task backlog alongside the timeline with one-click **`Slot into Free Gap`** scheduling.
    - **Persistence:** Saved automatically in `localStorage` under `flux_os_dayflow` (and bundled in System Core JSON Snapshots).
 3. **Academy & Execution Hub (`02 // B.Tech Academic Telemetry` — `AcademyView`, `MissionsView`, `ProjectsView`)**
-   - Houses the **EXECUTION HUB** switcher bar (`Missions & ₹ Bounties` · `Project Lab` · `Academy Matrix`).
+   - Houses the **EXECUTION HUB** switcher bar (`Missions & ₹ Bounties` · `Project Lab` · `Academy Matrix`), including a compact **Task Completion Trends** Recharts panel right inside **Mission Control** for instant execution feedback.
 4. **Wallet & Capital Hub (`03 // Campus Wallet & Capital Allocation` — `BankView`, `MoneyAllocatorView`)**
    - Houses the **WALLET HUB** switcher bar (`My Wallet & Ledger` · `Pay Yourself First`).
 5. **Innovation Canvas (`06B // Universal Document, Spreadsheet, PDF & Wireframe Studio` — `InnovationCanvasView`)**
