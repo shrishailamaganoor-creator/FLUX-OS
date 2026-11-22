@@ -39,6 +39,7 @@ import {
   openPcAnywhereMiniWindow,
   triggerVoiceHudToggle,
 } from "./components/VoiceHud";
+import { TaskCompletionTrends } from "./components/TaskCompletionTrends";
 
 const NexoraContext = createContext(null);
 
@@ -1293,6 +1294,8 @@ const NexoraContext = createContext(null);
               priority: 'High',
               status: 'Pending',
               dueDate: quickMeta.trim() || today,
+              createdAt: today,
+              completedAt: null,
               bounty: 0,
               completed: false,
               rewardClaimed: false
@@ -1841,6 +1844,7 @@ const NexoraContext = createContext(null);
 
                   <form onSubmit={handleQuickCapture} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                     <input
+                      id="flux-quick-capture-input"
                       value={quickTitle}
                       onChange={(e) => setQuickTitle(e.target.value)}
                       placeholder={
@@ -2126,6 +2130,23 @@ const NexoraContext = createContext(null);
                 </div>
               </div>
             </div>
+
+            {/* Row 4: Task Completion Trends & Daily Productivity Patterns (Recharts) */}
+            <TaskCompletionTrends
+              tasks={data.tasks}
+              dayflowTasks={dfState.tasks || []}
+              dayflowSubmissions={dfState.submissions || []}
+              focusSessions={data.focusSessions || []}
+              referenceDate={todayKey}
+              onAddTask={() => {
+                setQuickType('mission');
+                const input = document.getElementById('flux-quick-capture-input');
+                if (input) {
+                  input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  input.focus();
+                }
+              }}
+            />
           </div>
         );
       };
@@ -2911,6 +2932,8 @@ const NexoraContext = createContext(null);
             priority,
             status: 'Pending',
             dueDate,
+            createdAt: new Date().toISOString().split('T')[0],
+            completedAt: null,
             bounty: Math.max(0, Number(bounty) || 0),
             completed: false,
             rewardClaimed: false
@@ -2991,6 +3014,12 @@ const NexoraContext = createContext(null);
                 Add
               </button>
             </form>
+
+            <TaskCompletionTrends
+              tasks={data.tasks}
+              focusSessions={data.focusSessions || []}
+              compact
+            />
 
             {data.tasks.length === 0 ? (
               <EmptyState
@@ -11746,6 +11775,7 @@ const NexoraContext = createContext(null);
               ? {
                   ...item,
                   completed: nextCompleted,
+                  completedAt: nextCompleted ? todayStr : null,
                   status: nextCompleted ? 'Completed' : 'Pending',
                   rewardClaimed: item.rewardClaimed || firstCompletion
                 }
