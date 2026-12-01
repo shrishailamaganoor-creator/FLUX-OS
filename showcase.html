@@ -1,0 +1,3045 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FLUX-OS: Personal Operating System, Local-First</title>
+  <meta name="description"
+    content="Single-file, offline-first personal OS for studies, habits, money, focus, and projects." />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&display=swap"
+    rel="stylesheet" />
+
+  <style>
+    /* Hallmark · v2.0.0 · genre: atmospheric · theme: brand (Obsidian) · redesign: full · copy: adapted */
+    /* Critique: Obsidian ground with layered motion gradient shapes behind calibrated telemetry cards, single-row hardware chrome, and interactive micro-widgets. */
+    :root {
+      --base: #07080A;
+      --in-app: #09090B;
+      --surface-elevated: #0C0D0F;
+      --surface-panel: #111214;
+      --surface-card: #141417;
+      --surface-active: #18181B;
+      --surface-chip: #1B1C1E;
+      --surface-track: #222226;
+      --surface-dark: #070709;
+      --surface-deep: #090A0C;
+      --surface-deep-2: #0D0D0D;
+      --surface-deep-3: #121212;
+      --surface-nav-a: rgba(17, 18, 20, 0.78);
+      --surface-nav-b: rgba(12, 13, 15, 0.92);
+      --surface-bar-a: rgba(24, 25, 28, 0.96);
+      --surface-bar-b: rgba(34, 35, 39, 0.96);
+      --surface-frame: rgba(0, 0, 0, 0.44);
+      --surface-glass: rgba(255, 255, 255, 0.03);
+      --surface-glass-2: rgba(255, 255, 255, 0.06);
+      --surface-glass-3: rgba(255, 255, 255, 0.10);
+      --surface-glass-4: rgba(255, 255, 255, 0.14);
+      --surface-cta: #E4E6EB;
+      --surface-cta-hover: #F4F5F8;
+      --ink-on-cta: #141518;
+
+      --white: #F4F4F6;
+      --black: #050507;
+
+      /* Grey Ramp */
+      --g50: #E6E6E6;
+      --g100: #CDCECE;
+      --g200: #9C9C9D;
+      --g300: #85888D;
+      --g400: #434345;
+      --g500: #2F3031;
+
+      /* Accents */
+      --red: #FF6363;
+      --red-soft: rgba(255, 99, 99, 0.16);
+      --red-glow: rgba(255, 99, 99, 0.28);
+      --blue: #57C1FF;
+      --cobalt-soft: rgba(56, 189, 248, 0.16);
+      --cobalt-border: rgba(56, 189, 248, 0.30);
+      --green: #59D499;
+      --green-soft: rgba(89, 212, 153, 0.12);
+      --emerald-l1: #064E3B;
+      --emerald-l2: #047857;
+      --emerald-l3: #10B981;
+      --emerald-l4: #34D399;
+      --yellow: #FFC533;
+      --purple: #A855F7;
+      --purple-soft: rgba(168, 85, 247, 0.18);
+      --purple-text: #D8B4FE;
+      --hud-trace: #A2BCFF;
+      --crimson-soft: rgba(220, 38, 38, 0.14);
+      --crimson-border: rgba(248, 113, 113, 0.36);
+      --crimson-text: #FCA5A5;
+
+      /* Aurora / Gradient Shape Palette (inspired by Gradient Shapes reference) */
+      --aurora-coral: rgba(255, 99, 99, 0.34);
+      --aurora-peach: rgba(255, 168, 107, 0.26);
+      --aurora-magenta: rgba(232, 72, 168, 0.28);
+      --aurora-violet: rgba(139, 92, 246, 0.26);
+      --aurora-cyan: rgba(72, 184, 255, 0.26);
+
+      /* Text */
+      --fg: #F4F4F6;
+      --fg2: #C2C7CA;
+      --fg3: #8E9297;
+
+      /* Hairlines */
+      --hair: rgba(255, 255, 255, 0.07);
+      --hair-card: rgba(255, 255, 255, 0.09);
+      --hair2: rgba(255, 255, 255, 0.12);
+      --hair3: rgba(255, 255, 255, 0.18);
+      --shadow-dark: rgba(0, 0, 0, 0.45);
+      --shadow-inset: rgba(255, 255, 255, 0.15);
+
+      /* Layout & Radii (4px spacing scale) */
+      --container: 1200px;
+      --pad: 24px;
+      --gap: 24px;
+      --section-y: 128px;
+      --r-xs: 4px;
+      --r-sm: 8px;
+      --r-md: 8px;
+      --r-key: 12px;
+      --r-lg: 12px;
+      --r-xl: 16px;
+      --r-2xl: 20px;
+      --r-3xl: 24px;
+      --r-pill: 999px;
+
+      /* Typography */
+      --font: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --serif: 'Instrument Serif', Georgia, serif;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      background-color: var(--base);
+      color: var(--fg);
+      font-family: var(--font);
+      font-size: 16px;
+      line-height: 1.5;
+      scroll-behavior: smooth;
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      position: relative;
+      background-color: var(--base);
+      color: var(--fg2);
+      overflow-x: clip;
+    }
+
+    ::selection {
+      background: var(--red-glow);
+      color: var(--fg);
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+    }
+
+    button:disabled,
+    input:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 2px;
+    }
+
+    /* ==========================================================================
+       ANIMATED GRADIENT SHAPES STAGE (GPU transform/opacity only, non-blocking)
+       ========================================================================== */
+    .bg-shapes-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .bg-shape {
+      position: absolute;
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    /* 1. Gradient Blur Ribbon (top-left sweeping aurora arc) */
+    .bg-shape--ribbon {
+      top: -120px;
+      left: -140px;
+      width: 680px;
+      height: 520px;
+      opacity: 0.72;
+      animation: float-ribbon 24s ease-in-out infinite alternate;
+    }
+
+    /* 2. Modern Gradient Blob (warm coral/amber sphere top-right) */
+    .bg-shape--blob {
+      top: 12%;
+      right: -110px;
+      width: 460px;
+      height: 460px;
+      opacity: 0.56;
+      animation: float-blob 20s ease-in-out infinite alternate;
+    }
+
+    /* 3. Gradient Shapes 15 (luminous crescent arc mid-left) */
+    .bg-shape--crescent {
+      top: 42%;
+      left: -100px;
+      width: 480px;
+      height: 480px;
+      opacity: 0.52;
+      animation: float-crescent 26s ease-in-out infinite alternate;
+    }
+
+    /* 4. Gradient Shapes 37 (organic tri-lobe fluid mesh mid-right) */
+    .bg-shape--trilobe {
+      top: 56%;
+      right: -130px;
+      width: 540px;
+      height: 540px;
+      opacity: 0.48;
+      animation: float-trilobe 28s ease-in-out infinite alternate;
+    }
+
+    /* 5. Smart Gradient Sparkle (4-point star flare) */
+    .bg-shape--sparkle {
+      top: 22%;
+      left: 14%;
+      width: 180px;
+      height: 180px;
+      opacity: 0.65;
+      animation: pulse-sparkle 11s ease-in-out infinite alternate;
+    }
+
+    /* 6. Glowly Gradient Abstract (bottom-center ambient wave) */
+    .bg-shape--abstract {
+      bottom: -140px;
+      left: 24%;
+      width: 640px;
+      height: 440px;
+      opacity: 0.45;
+      animation: float-abstract 25s ease-in-out infinite alternate;
+    }
+
+    @keyframes float-ribbon {
+      0% {
+        transform: translate3d(0, 0, 0) rotate(-6deg) scale(1);
+      }
+
+      100% {
+        transform: translate3d(48px, 32px, 0) rotate(6deg) scale(1.06);
+      }
+    }
+
+    @keyframes float-blob {
+      0% {
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+
+      100% {
+        transform: translate3d(-44px, 36px, 0) scale(1.08);
+      }
+    }
+
+    @keyframes float-crescent {
+      0% {
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+      }
+
+      100% {
+        transform: translate3d(38px, -42px, 0) rotate(12deg) scale(1.05);
+      }
+    }
+
+    @keyframes float-trilobe {
+      0% {
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+      }
+
+      100% {
+        transform: translate3d(-40px, -36px, 0) rotate(-10deg) scale(1.07);
+      }
+    }
+
+    @keyframes pulse-sparkle {
+      0% {
+        transform: translate3d(0, 0, 0) scale(0.92) rotate(0deg);
+        opacity: 0.42;
+      }
+
+      100% {
+        transform: translate3d(16px, -14px, 0) scale(1.1) rotate(14deg);
+        opacity: 0.78;
+      }
+    }
+
+    @keyframes float-abstract {
+      0% {
+        transform: translate3d(-24px, 0, 0) scale(1);
+      }
+
+      100% {
+        transform: translate3d(36px, -28px, 0) scale(1.06);
+      }
+    }
+
+    .page-shell {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ==========================================================================
+       SHATTERED SATURN LOGO COMPONENT
+       ========================================================================== */
+    .brand-logo-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: linear-gradient(180deg, var(--g300) 0%, var(--g400) 100%);
+      box-shadow: 0 0 0 1px var(--hair2), 0 2px 6px var(--shadow-dark);
+    }
+
+    .brand-logo-wrap--sm {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+    }
+
+    .brand-logo-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .brand-logo-svg-fallback {
+      width: 100%;
+      height: 100%;
+      display: none;
+    }
+
+    .brand-logo-wrap.is-fallback .brand-logo-img {
+      display: none;
+    }
+
+    .brand-logo-wrap.is-fallback .brand-logo-svg-fallback {
+      display: block;
+    }
+
+    /* ==========================================================================
+       1. STICKY PILL NAVBAR
+       ========================================================================== */
+    .navbar {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      width: min(var(--container), calc(100% - 32px));
+      height: 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 24px;
+      border-radius: var(--r-xl);
+      background: linear-gradient(137deg, var(--surface-nav-a) 5%, var(--surface-nav-b) 76%);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 0 0 1px var(--hair), 0 1px 1px 0 var(--shadow-inset) inset;
+      transition: background-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .navbar[data-scrolled="true"] {
+      background: linear-gradient(137deg, var(--surface-panel) 5%, var(--surface-elevated) 76%);
+      box-shadow: 0 0 0 1px var(--hair2), 0 1px 1px 0 var(--shadow-inset) inset, 0 12px 24px 6px var(--shadow-dark);
+    }
+
+    .navbar__brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .navbar__title {
+      font: 600 15px/1 var(--font);
+      color: var(--fg);
+      letter-spacing: -0.01em;
+    }
+
+    .navbar__ver {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 8px;
+      border-radius: var(--r-pill);
+      background: var(--surface-glass-2);
+      box-shadow: 0 0 0 1px var(--hair2) inset;
+      font: 400 12px/1 var(--mono);
+      color: var(--fg2);
+    }
+
+    .navbar__links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .navbar__links::-webkit-scrollbar {
+      display: none;
+    }
+
+    .navbar__link {
+      font: 500 14px/1 var(--font);
+      color: var(--fg2);
+      padding: 8px 12px;
+      border-radius: var(--r-sm);
+      white-space: nowrap;
+      transition: color 0.18s ease, background-color 0.18s ease;
+    }
+
+    .navbar__link:hover {
+      color: var(--fg);
+      background: var(--surface-glass-2);
+    }
+
+    .navbar__link--accent {
+      color: var(--g50);
+    }
+
+    .navbar__actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       BUTTONS & CHIPS
+       ========================================================================== */
+    .btn-light {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 36px;
+      padding: 8px 16px;
+      border-radius: var(--r-md);
+      background: var(--surface-cta);
+      color: var(--ink-on-cta);
+      font: 500 14px/1 var(--font);
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow:
+        0 0 0 2px var(--shadow-dark),
+        0 0 16px 0 var(--surface-glass-3),
+        0 1px 0 0 var(--fg) inset;
+      transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+    }
+
+    .btn-light:hover {
+      background: var(--surface-cta-hover);
+      box-shadow:
+        0 0 0 2px var(--shadow-dark),
+        0 0 22px 2px var(--surface-glass-4),
+        0 1px 0 0 var(--fg) inset;
+    }
+
+    .btn-light:active {
+      transform: translateY(1px);
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 36px;
+      padding: 8px 16px;
+      border-radius: var(--r-md);
+      background: transparent;
+      color: var(--g100);
+      font: 500 14px/1 var(--font);
+      white-space: nowrap;
+      cursor: pointer;
+      box-shadow: 0 0 0 1px var(--hair2) inset;
+      transition: color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .btn-ghost:hover {
+      color: var(--fg);
+      background: var(--surface-glass-3);
+      box-shadow: 0 0 0 1px var(--hair3) inset;
+    }
+
+    .label-muted {
+      font: 500 12px/1.3 var(--font);
+      color: var(--fg3);
+    }
+
+    .mono-stat {
+      font: 500 12px/1.3 var(--mono);
+      color: var(--fg2);
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 24px;
+      padding: 0 12px;
+      border-radius: var(--r-pill);
+      background: var(--surface-glass-2);
+      font: 500 12px/1 var(--font);
+      color: var(--g100);
+      box-shadow: 0 0 0 1px var(--hair) inset;
+    }
+
+    /* ==========================================================================
+       2. HERO & HARDWARE WINDOW
+       ========================================================================== */
+    .hero {
+      position: relative;
+      isolation: isolate;
+      min-height: 760px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 136px var(--pad) 80px;
+      text-align: center;
+    }
+
+    .hero h1 {
+      font: 600 clamp(40px, 5.8vw, 62px)/1.08 var(--font);
+      letter-spacing: -0.025em;
+      color: var(--fg);
+      max-width: 620px;
+      margin: 0 auto;
+      text-wrap: balance;
+    }
+
+    .hero__sub {
+      font: 400 18px/1.45 var(--font);
+      color: var(--fg2);
+      max-width: 520px;
+      margin: 20px auto 0;
+      text-wrap: balance;
+    }
+
+    .hero__cta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      align-items: center;
+      margin-top: 32px;
+    }
+
+    .hero__meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    /* Hardware Bezel Window */
+    .hero__stage {
+      width: min(1064px, 100%);
+      margin: 48px auto 0;
+    }
+
+    .hw-frame {
+      position: relative;
+      padding: 8px;
+      border-radius: var(--r-2xl);
+      background: var(--surface-frame);
+      box-shadow:
+        0 0 0 1px var(--surface-chip),
+        0 1px 0 0 var(--hair3) inset,
+        0 0 40px 16px var(--surface-glass);
+      isolation: isolate;
+    }
+
+    .hw-screen {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--r-lg);
+      background: var(--in-app);
+      box-shadow: 0 0 0 1px var(--base) inset, 0 12px 24px 6px var(--shadow-dark);
+      text-align: left;
+    }
+
+    .hw-screen__bar {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      background: linear-gradient(var(--surface-bar-a), var(--surface-bar-b));
+      box-shadow: 0 -1px 0 var(--hair) inset;
+    }
+
+    .hw-bar__left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hw-dots {
+      display: flex;
+      gap: 8px;
+    }
+
+    .hw-dots span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--g500);
+      box-shadow: 0 0 0 1px var(--hair2) inset;
+    }
+
+    .hw-bar__title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font: 400 12px/1 var(--mono);
+      color: var(--fg2);
+    }
+
+    .hw-bar__tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--surface-frame);
+      padding: 4px;
+      border-radius: var(--r-sm);
+      box-shadow: 0 0 0 1px var(--hair) inset;
+    }
+
+    .hw-tab {
+      font: 500 12px/1 var(--font);
+      padding: 4px 12px;
+      border-radius: 4px;
+      color: var(--fg3);
+      cursor: pointer;
+      transition: color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .hw-tab[aria-selected="true"] {
+      background: var(--surface-track);
+      color: var(--fg);
+      box-shadow: 0 0 0 1px var(--hair2);
+    }
+
+    .preview-viewport {
+      position: relative;
+      min-height: 480px;
+      background: var(--in-app);
+    }
+
+    .preview-screenshot {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .mock-os {
+      display: grid;
+      grid-template-columns: minmax(0, 208px) minmax(0, 1fr);
+      min-height: 480px;
+      background: var(--in-app);
+      color: var(--fg);
+    }
+
+    .mock-sidebar {
+      border-right: 1px solid var(--hair);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--surface-dark);
+    }
+
+    .mock-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 8px 12px;
+    }
+
+    .mock-search {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--surface-panel);
+      box-shadow: 0 0 0 1px var(--hair2) inset;
+      font: 400 12px/1 var(--font);
+      color: var(--fg3);
+      margin-bottom: 12px;
+    }
+
+    .mock-nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px;
+      border-radius: 8px;
+      font: 400 12px/1 var(--font);
+      color: var(--fg2);
+      margin-bottom: 4px;
+    }
+
+    .mock-nav-item.is-active {
+      background: var(--surface-active);
+      color: var(--fg);
+      box-shadow: 0 0 0 1px var(--hair2) inset;
+    }
+
+    .mock-main {
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .mock-main__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .mock-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .mock-kpi {
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--surface-panel);
+      box-shadow: 0 0 0 1px var(--hair);
+    }
+
+    .mock-kpi__val {
+      font: 600 22px/1.2 var(--font);
+      color: var(--fg);
+      margin: 8px 0 4px;
+    }
+
+    .seg-bar {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 4px;
+      margin-top: 8px;
+    }
+
+    .seg-bar span {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--surface-track);
+    }
+
+    .seg-bar span.on {
+      background: var(--fg);
+    }
+
+    .mock-row-2 {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.8fr);
+      gap: 12px;
+    }
+
+    /* ==========================================================================
+       SECTION LAYOUT UTILITIES
+       ========================================================================== */
+    .section {
+      padding: var(--section-y) var(--pad);
+      position: relative;
+      border-top: 1px solid var(--hair);
+    }
+
+    .wrap {
+      width: min(var(--container), 100%);
+      margin-inline: auto;
+    }
+
+    .section__head {
+      text-align: center;
+      max-width: 620px;
+      margin: 0 auto 56px;
+    }
+
+    .section__title {
+      font: 500 clamp(28px, 3.6vw, 40px)/1.18 var(--font);
+      letter-spacing: -0.02em;
+      color: var(--fg);
+      text-wrap: balance;
+    }
+
+    .section__sub {
+      font: 400 16px/1.5 var(--font);
+      color: var(--fg2);
+      margin-top: 12px;
+    }
+
+    /* ==========================================================================
+       3. EDITORIAL QUOTE BAND
+       ========================================================================== */
+    .quote-band {
+      padding: 96px var(--pad);
+      text-align: center;
+      border-top: 1px solid var(--hair);
+    }
+
+    .quote-band__text {
+      font: italic 400 clamp(32px, 4.5vw, 52px)/1.15 var(--serif);
+      color: var(--fg);
+      max-width: 780px;
+      margin: 0 auto 24px;
+      letter-spacing: -0.01em;
+    }
+
+    .quote-band__pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: var(--r-pill);
+      background: var(--surface-glass);
+      box-shadow: 0 0 0 1px var(--hair2) inset;
+      font: 400 13px/1 var(--font);
+      color: var(--fg2);
+    }
+
+    /* ==========================================================================
+       4. "FROM -> TO" TRANSFORMATION GRID
+       ========================================================================== */
+    .from-to-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--gap);
+      width: min(1064px, 100%);
+      margin: 0 auto;
+    }
+
+    .ft-col {
+      border-radius: var(--r-2xl);
+      padding: 28px;
+      background: linear-gradient(45deg, var(--surface-elevated) 0%, var(--base) 100%);
+      box-shadow: 0 1px 0 0 var(--hair) inset, 0 0 0 1px var(--hair);
+    }
+
+    .ft-col--to {
+      background: linear-gradient(137deg, var(--surface-panel) 0%, var(--surface-deep) 100%);
+      box-shadow: 0 1px 0 0 var(--shadow-inset) inset, 0 0 0 1px var(--hair2);
+    }
+
+    .ft-col__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 16px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--hair);
+    }
+
+    .ft-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: var(--r-md);
+      margin-bottom: 8px;
+      background: var(--surface-glass);
+      box-shadow: 0 0 0 1px var(--hair);
+      font: 400 14px/1.35 var(--font);
+    }
+
+    .ft-row--muted {
+      color: var(--fg3);
+    }
+
+    .ft-row--sharp {
+      color: var(--fg);
+      background: var(--surface-glass-2);
+      box-shadow: 0 0 0 1px var(--hair2);
+    }
+
+    .ft-badge {
+      font: 500 12px/1 var(--font);
+      color: var(--green);
+    }
+
+    .ft-badge--red {
+      color: var(--red);
+    }
+
+    /* ==========================================================================
+       5. INTERACTIVE "HOW IT WORKS" (3 CLICKABLE STEPS)
+       ========================================================================== */
+    .how-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+      gap: var(--gap);
+      width: min(1064px, 100%);
+      margin: 0 auto;
+      align-items: stretch;
+    }
+
+    .how-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .how-step {
+      text-align: left;
+      padding: 20px;
+      border-radius: var(--r-lg);
+      background: var(--surface-glass);
+      box-shadow: 0 0 0 1px var(--hair);
+      cursor: pointer;
+      transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .how-step[aria-selected="true"] {
+      background: linear-gradient(137deg, var(--surface-card) 0%, var(--surface-elevated) 100%);
+      box-shadow: 0 1px 0 0 var(--shadow-inset) inset, 0 0 0 1px var(--hair3);
+    }
+
+    .how-step__num {
+      font: 500 12px/1 var(--mono);
+      color: var(--red);
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    .how-step__title {
+      font: 500 17px/1.3 var(--font);
+      color: var(--fg);
+      margin-bottom: 4px;
+    }
+
+    .how-step__desc {
+      font: 400 14px/1.4 var(--font);
+      color: var(--fg2);
+    }
+
+    .how-stage {
+      border-radius: var(--r-2xl);
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background-color: var(--surface-elevated);
+      box-shadow: 0 1px 0 0 var(--hair2) inset, 0 0 0 1px var(--hair2);
+      background-image: radial-gradient(var(--g500) 0.5px, transparent 0);
+      background-size: 16px 16px;
+    }
+
+    /* ==========================================================================
+       6. ASYMMETRIC BENTO FEATURE GRID
+       ========================================================================== */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: var(--gap);
+    }
+
+    .bento-card {
+      grid-column: span 6;
+      border-radius: var(--r-3xl);
+      padding: 28px;
+      background: linear-gradient(45deg, var(--surface-elevated) 0%, var(--base) 100%);
+      box-shadow: 0 1px 0 0 var(--hair2) inset, 0 0 0 1px var(--hair);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .bento-card--wide {
+      grid-column: span 7;
+    }
+
+    .bento-card--narrow {
+      grid-column: span 5;
+    }
+
+    .bento-card--third {
+      grid-column: span 4;
+    }
+
+    .bento-card__top {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bento-card__title {
+      font: 600 20px/1.25 var(--font);
+      color: var(--fg);
+    }
+
+    .bento-card__blurb {
+      font: 400 14px/1.45 var(--font);
+      color: var(--fg2);
+    }
+
+    .widget-box {
+      padding: 16px;
+      border-radius: var(--r-lg);
+      background: var(--in-app);
+      box-shadow: 0 0 0 1px var(--hair2) inset;
+    }
+
+    .habit-days {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+      margin: 12px 0;
+    }
+
+    .habit-cell {
+      padding: 12px 4px;
+      border-radius: 8px;
+      background: var(--surface-card);
+      box-shadow: 0 0 0 1px var(--hair2);
+      text-align: center;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+      font: 500 12px/1.3 var(--mono);
+      color: var(--fg2);
+    }
+
+    .habit-cell[data-state="done"] {
+      background: var(--surface-cta);
+      color: var(--ink-on-cta);
+    }
+
+    .habit-cell[data-state="shield"] {
+      background: var(--purple-soft);
+      color: var(--purple-text);
+      box-shadow: 0 0 0 1px var(--purple);
+    }
+
+    .att-btn-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .flux-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 99px;
+      background: var(--surface-track);
+      margin: 12px 0;
+    }
+
+    .flux-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--fg);
+      cursor: pointer;
+      box-shadow: 0 0 10px var(--hair3);
+    }
+
+    .nsdr-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-top: 12px;
+    }
+
+    .nsdr-orb {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font: 500 11px/1 var(--mono);
+      color: var(--fg);
+      border: 1px solid var(--hair3);
+      background: radial-gradient(circle, var(--aurora-cyan), transparent 72%);
+      animation: breathe-446 14s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes breathe-446 {
+
+      0%,
+      100% {
+        transform: scale(0.88);
+        border-color: var(--hair2);
+      }
+
+      28% {
+        transform: scale(1.12);
+        border-color: var(--hud-trace);
+      }
+
+      57% {
+        transform: scale(1.12);
+        border-color: var(--green);
+      }
+    }
+
+    /* ==========================================================================
+       7. KEYBOARD-FIRST BAND & 13-MODULE CHIP STRIP
+       ========================================================================== */
+    .kb-band {
+      display: grid;
+      grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+      gap: var(--gap);
+      align-items: center;
+      margin-bottom: 56px;
+    }
+
+    .voice-hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      height: 44px;
+      padding: 0 16px;
+      border-radius: var(--r-pill);
+      background: var(--surface-elevated);
+      box-shadow: 0 0 0 1px var(--hair2), 0 8px 20px var(--shadow-dark);
+      margin: 16px 0;
+    }
+
+    .hud-matrix {
+      display: grid;
+      grid-template-columns: repeat(12, 4px);
+      gap: 4px;
+    }
+
+    .hud-matrix span {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--g500);
+    }
+
+    .hud-matrix span.beam {
+      background: var(--hud-trace);
+      box-shadow: 0 0 6px var(--hud-trace);
+    }
+
+    .keycap-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      padding: 24px;
+      border-radius: var(--r-2xl);
+      background: var(--surface-deep);
+      box-shadow: 0 0 0 1px var(--hair);
+    }
+
+    .keycap {
+      height: 56px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border-radius: var(--r-key);
+      background: radial-gradient(75% 75% at 50% 92%, var(--surface-deep-3) 0%, var(--surface-deep-2) 100%);
+      color: var(--g100);
+      font: 400 13px/1 var(--mono);
+      cursor: pointer;
+      user-select: none;
+      box-shadow:
+        0 2px 1px 2px var(--shadow-dark),
+        0 0 1px 1px var(--black),
+        0 2px 1px 1px var(--shadow-dark) inset,
+        0 1px 1px 1px var(--hair3) inset;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, color 0.15s ease;
+    }
+
+    .keycap small {
+      font-size: 11px;
+      color: var(--fg3);
+    }
+
+    .keycap--wide {
+      grid-column: span 2;
+    }
+
+    .keycap:hover,
+    .keycap[data-active="true"] {
+      color: var(--fg);
+      transform: translateY(2px);
+      box-shadow:
+        0 1px 1px 1px var(--shadow-dark),
+        0 0 1px 1px var(--black),
+        0 2px 1px 1px var(--shadow-dark) inset,
+        0 1px 1px 1px var(--red) inset;
+    }
+
+    .module-families {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: var(--gap);
+      margin-top: 28px;
+    }
+
+    .mod-col {
+      padding: 16px;
+      border-radius: var(--r-lg);
+      background: var(--surface-glass);
+      box-shadow: 0 0 0 1px var(--hair);
+    }
+
+    .mod-col__title {
+      font: 600 13px/1.2 var(--font);
+      color: var(--fg2);
+      margin-bottom: 12px;
+    }
+
+    .mod-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font: 500 12px/1.2 var(--font);
+      color: var(--g100);
+      background: var(--surface-elevated);
+      box-shadow: 0 0 0 1px var(--hair);
+      margin-bottom: 8px;
+      transition: color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .mod-chip[data-highlight="true"],
+    .mod-chip:hover {
+      color: var(--fg);
+      background: var(--surface-chip);
+      box-shadow: 0 0 0 1px var(--red);
+    }
+
+    /* ==========================================================================
+       7B. UPCOMING CAPABILITIES
+       ========================================================================== */
+    .upcoming-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: var(--gap);
+      margin-bottom: 40px;
+    }
+
+    .upcoming-header__copy {
+      max-width: 560px;
+    }
+
+    .upcoming-header__title {
+      font: 600 clamp(28px, 3.6vw, 40px)/1.15 var(--font);
+      letter-spacing: -0.02em;
+      color: var(--fg);
+      margin-bottom: 8px;
+    }
+
+    .upcoming-header__sub {
+      font: 400 15px/1.5 var(--font);
+      color: var(--fg2);
+    }
+
+    .upcoming-filters {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 4px;
+      border-radius: var(--r-pill);
+      background: var(--surface-elevated);
+      box-shadow: 0 0 0 1px var(--hair-card) inset;
+    }
+
+    .up-filter-btn {
+      padding: 8px 16px;
+      border-radius: var(--r-pill);
+      font: 500 13px/1 var(--font);
+      color: var(--fg2);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .up-filter-btn:hover {
+      color: var(--fg);
+    }
+
+    .up-filter-btn[aria-selected="true"] {
+      background: var(--surface-chip);
+      color: var(--fg);
+      box-shadow: 0 0 0 1px var(--hair3), 0 1px 0 0 var(--hair2) inset;
+    }
+
+    .upcoming-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--gap);
+    }
+
+    .upcoming-card {
+      position: relative;
+      overflow: hidden;
+      border-radius: 20px;
+      padding: 24px;
+      background-color: var(--surface-elevated);
+      color: var(--fg2);
+      box-shadow:
+        0 1px 0 0 var(--hair2) inset,
+        0 0 0 1px var(--hair-card);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+      transition: transform 0.22s var(--ease), box-shadow 0.22s var(--ease);
+    }
+
+    .upcoming-card:hover {
+      transform: translateY(-2px);
+      box-shadow:
+        0 1px 0 0 var(--hair3) inset,
+        0 0 0 1px var(--hair3),
+        0 16px 32px -8px var(--shadow-dark);
+    }
+
+    .upcoming-card--emerald {
+      background-image: radial-gradient(95% 65% at 50% 0%, var(--green-soft) 0%, transparent 100%);
+    }
+
+    .upcoming-card--purple {
+      background-image: radial-gradient(95% 65% at 50% 0%, var(--purple-soft) 0%, transparent 100%);
+    }
+
+    .upcoming-card--cobalt {
+      background-image: radial-gradient(95% 65% at 50% 0%, var(--cobalt-soft) 0%, transparent 100%);
+    }
+
+    .upcoming-card--crimson {
+      background-image: radial-gradient(95% 65% at 50% 0%, var(--crimson-soft) 0%, transparent 100%);
+    }
+
+    .upcoming-card[hidden] {
+      display: none !important;
+    }
+
+    .up-card__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .up-card__icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      background: var(--surface-glass-2);
+      box-shadow: 0 1px 0 0 var(--hair3) inset, 0 0 0 1px var(--hair-card);
+      color: var(--fg);
+    }
+
+    .up-card__chevron {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--r-pill);
+      display: grid;
+      place-items: center;
+      background: var(--surface-glass);
+      box-shadow: 0 0 0 1px var(--hair-card) inset;
+      font: 500 13px/1 var(--mono);
+      color: var(--fg2);
+      transition: transform 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+    }
+
+    .upcoming-card:hover .up-card__chevron {
+      color: var(--fg);
+      background: var(--surface-glass-3);
+      transform: translateX(2px);
+    }
+
+    .up-card__title {
+      font: 600 17px/1.3 var(--font);
+      color: var(--fg);
+      margin-bottom: 8px;
+    }
+
+    .up-card__desc {
+      font: 400 14px/1.48 var(--font);
+      color: var(--fg2);
+    }
+
+    .up-card__preview {
+      padding: 16px;
+      border-radius: var(--r-lg);
+      background: var(--in-app);
+      color: var(--fg2);
+      box-shadow: 0 0 0 1px var(--hair-card) inset, 0 8px 16px var(--shadow-dark);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .gh-heatmap {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      grid-template-rows: repeat(7, 6px);
+      gap: 4px;
+    }
+
+    .gh-cell {
+      border-radius: 2px;
+      background: var(--surface-active);
+    }
+
+    .gh-cell.l1 {
+      background: var(--emerald-l1);
+    }
+
+    .gh-cell.l2 {
+      background: var(--emerald-l2);
+    }
+
+    .gh-cell.l3 {
+      background: var(--emerald-l3);
+    }
+
+    .gh-cell.l4 {
+      background: var(--emerald-l4);
+    }
+
+    .gh-repo-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--surface-panel);
+      box-shadow: 0 0 0 1px var(--hair-card) inset;
+      font: 400 12px/1.2 var(--mono);
+      color: var(--g100);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ai-prompt-box {
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--surface-panel);
+      box-shadow: 0 0 0 1px var(--purple-soft) inset;
+      font: 400 12px/1.5 var(--mono);
+      color: var(--g100);
+    }
+
+    .p2p-nodes {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--surface-panel);
+      box-shadow: 0 0 0 1px var(--cobalt-border) inset;
+      font: 500 12px/1.3 var(--mono);
+      color: var(--fg);
+    }
+
+    .p2p-node {
+      padding: 8px;
+      border-radius: 4px;
+      background: var(--surface-card);
+      box-shadow: 0 0 0 1px var(--hair2);
+      text-align: center;
+    }
+
+    .ics-block {
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--surface-panel);
+      box-shadow: 0 0 0 1px var(--hair-card) inset;
+      font: 400 12px/1.35 var(--mono);
+      color: var(--g100);
+    }
+
+    .ics-block--gap {
+      background: var(--crimson-soft);
+      box-shadow: 0 0 0 1px var(--crimson-border) inset;
+      color: var(--crimson-text);
+    }
+
+    /* ==========================================================================
+       8. NUMBERS BAND
+       ========================================================================== */
+    .numbers-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--gap);
+    }
+
+    .num-cell {
+      padding: 36px 24px;
+      text-align: center;
+      border-radius: var(--r-2xl);
+      background: var(--surface-deep);
+      box-shadow: 0 0 0 1px var(--hair2);
+    }
+
+    .num-cell__big {
+      font: 400 52px/1.1 var(--font);
+      color: var(--fg);
+      margin-bottom: 8px;
+    }
+
+    .num-cell__cap {
+      font: 500 13px/1.4 var(--font);
+      color: var(--fg2);
+    }
+
+    /* ==========================================================================
+       9. DOWNLOAD & PLATFORM SWITCHER + FOOTER
+       ========================================================================== */
+    .dl-box {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 40px;
+      border-radius: var(--r-3xl);
+      background: linear-gradient(137deg, var(--surface-panel) 5%, var(--surface-deep) 76%);
+      box-shadow: 0 1px 0 0 var(--shadow-inset) inset, 0 0 0 1px var(--hair2);
+      text-align: center;
+    }
+
+    .os-tabs {
+      display: inline-flex;
+      gap: 8px;
+      padding: 4px;
+      border-radius: var(--r-lg);
+      background: var(--base);
+      box-shadow: 0 0 0 1px var(--hair2) inset;
+      margin: 24px 0;
+    }
+
+    .os-tab {
+      padding: 8px 16px;
+      border-radius: 8px;
+      font: 500 13px/1 var(--font);
+      color: var(--fg2);
+      cursor: pointer;
+      transition: color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .os-tab[aria-selected="true"] {
+      background: var(--surface-chip);
+      color: var(--fg);
+      box-shadow: 0 0 0 1px var(--hair3);
+    }
+
+    .os-cmd {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: var(--r-md);
+      background: var(--base);
+      box-shadow: 0 0 0 1px var(--hair2) inset;
+      font: 400 12px/1.4 var(--mono);
+      color: var(--g100);
+      margin-bottom: 24px;
+      text-align: left;
+    }
+
+    .footer {
+      padding: 72px var(--pad) 48px;
+      border-top: 1px solid var(--hair);
+      font-size: 14px;
+      color: var(--fg3);
+    }
+
+    .footer__grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
+      gap: var(--gap);
+      margin-bottom: 48px;
+    }
+
+    .footer__col h3 {
+      font: 600 14px/1 var(--font);
+      color: var(--fg);
+      margin-bottom: 16px;
+    }
+
+    .footer__col ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .footer__col a:hover {
+      color: var(--fg);
+    }
+
+    .footer__bottom {
+      padding-top: 24px;
+      border-top: 1px solid var(--hair);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      font: 400 12px/1.4 var(--font);
+      color: var(--fg3);
+    }
+
+    @media (max-width: 1080px) {
+      .upcoming-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 980px) {
+      :root {
+        --section-y: 96px;
+      }
+
+      .from-to-grid,
+      .how-layout,
+      .kb-band {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .bento-card,
+      .bento-card--wide,
+      .bento-card--narrow,
+      .bento-card--third {
+        grid-column: span 12;
+      }
+
+      .module-families {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .numbers-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .mock-os {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .mock-sidebar {
+        display: none;
+      }
+
+      .mock-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .mock-row-2 {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .footer__grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 600px) {
+      .navbar {
+        padding: 12px 16px;
+        height: 64px;
+      }
+
+      .keycap-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .upcoming-grid,
+      .module-families,
+      .numbers-grid,
+      .footer__grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+
+      .bg-shape,
+      .nsdr-orb {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ANIMATED GRADIENT SHAPES IN MOTION IN THE BACKGROUND -->
+  <div class="bg-shapes-stage" aria-hidden="true">
+    <!-- 1. Gradient Blur Ribbon -->
+    <svg class="bg-shape bg-shape--ribbon" viewBox="0 0 600 480" fill="none">
+      <defs>
+        <filter id="blur-ribbon" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="34" />
+        </filter>
+        <linearGradient id="grad-ribbon" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.7" />
+          <stop offset="48%" stop-color="#FF6363" stop-opacity="0.85" />
+          <stop offset="100%" stop-color="#FFD1A9" stop-opacity="0.65" />
+        </linearGradient>
+      </defs>
+      <path d="M40 160 C160 320, 320 340, 470 110 C430 270, 260 400, 90 290 Z" fill="url(#grad-ribbon)"
+        filter="url(#blur-ribbon)" />
+    </svg>
+
+    <!-- 2. Modern Gradient Blob -->
+    <svg class="bg-shape bg-shape--blob" viewBox="0 0 420 420" fill="none">
+      <defs>
+        <filter id="blur-blob" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="32" />
+        </filter>
+        <radialGradient id="grad-blob" cx="42%" cy="55%" r="55%">
+          <stop offset="0%" stop-color="#FFC57A" stop-opacity="0.85" />
+          <stop offset="55%" stop-color="#FF6363" stop-opacity="0.7" />
+          <stop offset="100%" stop-color="#991B1B" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx="210" cy="210" r="145" fill="url(#grad-blob)" filter="url(#blur-blob)" />
+    </svg>
+
+    <!-- 3. Gradient Shapes 15 (Luminous Crescent) -->
+    <svg class="bg-shape bg-shape--crescent" viewBox="0 0 440 440" fill="none">
+      <defs>
+        <filter id="blur-crescent" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="28" />
+        </filter>
+        <linearGradient id="grad-crescent" x1="15%" y1="10%" x2="85%" y2="90%">
+          <stop offset="0%" stop-color="#F43F5E" stop-opacity="0.8" />
+          <stop offset="45%" stop-color="#FFE4E6" stop-opacity="0.7" />
+          <stop offset="80%" stop-color="#6366F1" stop-opacity="0.7" />
+          <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.2" />
+        </linearGradient>
+      </defs>
+      <path d="M120 90 C60 210, 140 340, 310 310 C190 290, 145 190, 175 110 Z" fill="url(#grad-crescent)"
+        filter="url(#blur-crescent)" />
+    </svg>
+
+    <!-- 4. Gradient Shapes 37 (Organic Tri-Lobe Fluid Mesh) -->
+    <svg class="bg-shape bg-shape--trilobe" viewBox="0 0 500 500" fill="none">
+      <defs>
+        <filter id="blur-trilobe" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="34" />
+        </filter>
+        <linearGradient id="grad-trilobe" x1="0%" y1="10%" x2="90%" y2="90%">
+          <stop offset="0%" stop-color="#EC4899" stop-opacity="0.75" />
+          <stop offset="50%" stop-color="#A855F7" stop-opacity="0.6" />
+          <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.65" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M255 95 C325 90, 375 170, 355 245 C335 320, 395 365, 315 395 C235 425, 130 365, 115 275 C100 185, 185 100, 255 95 Z"
+        fill="url(#grad-trilobe)" filter="url(#blur-trilobe)" />
+    </svg>
+
+    <!-- 5. Smart Gradient Sparkle (4-Point Star) -->
+    <svg class="bg-shape bg-shape--sparkle" viewBox="0 0 180 180" fill="none">
+      <defs>
+        <filter id="blur-sparkle" x="-35%" y="-35%" width="170%" height="170%">
+          <feGaussianBlur stdDeviation="10" />
+        </filter>
+        <radialGradient id="grad-sparkle" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#FFD494" stop-opacity="0.95" />
+          <stop offset="45%" stop-color="#FF6363" stop-opacity="0.65" />
+          <stop offset="100%" stop-color="#A855F7" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <path d="M90 12 L106 74 L168 90 L106 106 L90 168 L74 106 L12 90 L74 74 Z" fill="url(#grad-sparkle)"
+        filter="url(#blur-sparkle)" />
+    </svg>
+
+    <!-- 6. Glowly Gradient Abstract -->
+    <svg class="bg-shape bg-shape--abstract" viewBox="0 0 600 400" fill="none">
+      <defs>
+        <filter id="blur-abstract" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="38" />
+        </filter>
+        <linearGradient id="grad-abstract" x1="0%" y1="50%" x2="100%" y2="50%">
+          <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.55" />
+          <stop offset="50%" stop-color="#A855F7" stop-opacity="0.45" />
+          <stop offset="100%" stop-color="#FF6363" stop-opacity="0.55" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="300" cy="220" rx="220" ry="95" fill="url(#grad-abstract)" filter="url(#blur-abstract)" />
+    </svg>
+  </div>
+
+  <!-- REUSABLE EXACT SHATTERED SATURN SVG SYMBOL -->
+  <svg width="0" height="0" style="position:absolute;visibility:hidden;" aria-hidden="true">
+    <symbol id="flux-saturn-logo" viewBox="0 0 120 120">
+      <defs>
+        <linearGradient id="saturnBg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#8A8C91" />
+          <stop offset="100%" stop-color="#424449" />
+        </linearGradient>
+      </defs>
+      <rect width="120" height="120" rx="26" fill="url(#saturnBg)" />
+      <path d="M16 74 C10 62, 102 36, 110 50" fill="none" stroke="#222326" stroke-width="9"
+        stroke-dasharray="14 3 9 2" />
+      <circle cx="60" cy="60" r="34" fill="#F6F7F9" stroke="#18191B" stroke-width="1.5" />
+      <path d="M36 42 L54 49 L68 32 M30 64 L48 68 L62 88 M72 44 L88 58 L75 78 M42 82 L64 74" fill="none"
+        stroke="#18191B" stroke-width="1.4" />
+      <polygon points="24,42 28,38 27,45" fill="#F6F7F9" />
+      <polygon points="86,28 92,31 87,35" fill="#F6F7F9" />
+      <polygon points="48,21 54,19 52,24" fill="#F6F7F9" />
+      <polygon points="88,84 94,81 91,88" fill="#F6F7F9" />
+      <polygon points="34,91 40,93 36,96" fill="#F6F7F9" />
+      <rect x="46" y="45" width="10" height="16" rx="3.5" transform="rotate(-10 51 53)" fill="#090A0C" />
+      <rect x="63" y="42" width="10" height="16" rx="3.5" transform="rotate(-10 68 50)" fill="#090A0C" />
+      <path d="M12 73 C24 86, 98 68, 110 50" fill="none" stroke="#141517" stroke-width="10"
+        stroke-dasharray="18 2 12 3 15 2" />
+      <path d="M16 71 C28 82, 94 65, 106 49" fill="none" stroke="#F6F7F9" stroke-width="1.2"
+        stroke-dasharray="8 6 12 4" />
+    </symbol>
+  </svg>
+
+  <div class="page-shell">
+    <!-- ======================================================================
+         1. STICKY PILL NAVBAR
+         ====================================================================== -->
+    <header class="navbar" id="navbar" role="banner">
+      <a href="#" class="navbar__brand" aria-label="FLUX-OS Home">
+        <span class="brand-logo-wrap">
+          <img src="./icon-192.png" alt="FLUX-OS Logo" width="28" height="28" class="brand-logo-img"
+            onerror="this.parentElement.classList.add('is-fallback')" />
+          <svg class="brand-logo-svg-fallback" aria-hidden="true">
+            <use href="#flux-saturn-logo"></use>
+          </svg>
+        </span>
+        <span class="navbar__title">FLUX</span>
+        <span class="navbar__ver">v3.6.0</span>
+      </a>
+
+      <nav class="navbar__links" aria-label="Primary Navigation">
+        <a href="#how-it-works" class="navbar__link">How it works</a>
+        <a href="#features" class="navbar__link">Features</a>
+        <a href="#from-to" class="navbar__link">From to To</a>
+        <a href="#modules" class="navbar__link">13 Modules</a>
+        <a href="./README.md" class="navbar__link navbar__link--accent">Docs ↗</a>
+        <a href="https://github.com/shrishailamaganoor-creator/FLUX-OS" target="_blank" rel="noopener"
+          class="navbar__link">GitHub</a>
+      </nav>
+
+      <div class="navbar__actions">
+        <a href="#download" class="btn-light">Install App</a>
+      </div>
+    </header>
+
+    <main>
+      <!-- ====================================================================
+           2. HERO & HARDWARE WINDOW
+           ==================================================================== -->
+      <section class="hero" aria-labelledby="hero-h1">
+        <h1 id="hero-h1">Your whole life, one keyboard away.</h1>
+        <p class="hero__sub">Single-file, offline-first personal OS for your studies, habits, money, focus, and
+          projects.</p>
+
+        <div class="hero__cta">
+          <button type="button" class="btn-light" id="hero-install-btn">
+            <span aria-hidden="true">↓</span>
+            <span>Install FLUX App</span>
+          </button>
+          <a href="https://shrishailamaganoor-creator.github.io/FLUX-OS/" target="_blank" rel="noopener"
+            class="btn-ghost">
+            <span>Launch Web App ↗</span>
+          </a>
+        </div>
+
+        <div class="hero__meta-row">
+          <span class="chip">v3.6.0</span>
+          <span class="chip">~950 KB single bundle</span>
+          <span class="chip">Offline PWA</span>
+          <span class="chip">₹0 cost</span>
+        </div>
+
+        <!-- Hardware Bezel Frame -->
+        <div class="hero__stage">
+          <div class="hw-frame">
+            <div class="hw-screen">
+              <div class="hw-screen__bar">
+                <div class="hw-bar__left">
+                  <div class="hw-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                  <div class="hw-bar__title">
+                    <span class="brand-logo-wrap brand-logo-wrap--sm">
+                      <img src="./icon-192.png" alt="" width="20" height="20" class="brand-logo-img"
+                        onerror="this.parentElement.classList.add('is-fallback')" />
+                      <svg class="brand-logo-svg-fallback" aria-hidden="true">
+                        <use href="#flux-saturn-logo"></use>
+                      </svg>
+                    </span>
+                    <span>FLUX OS: 01 Telemetry Workbench</span>
+                  </div>
+                </div>
+                <div class="hw-bar__tabs" role="tablist" aria-label="Preview Mode">
+                  <button type="button" class="hw-tab" role="tab" aria-selected="true"
+                    data-preview-mode="live">Interactive OS</button>
+                  <button type="button" class="hw-tab" role="tab" aria-selected="false"
+                    data-preview-mode="shot">Screenshot</button>
+                </div>
+              </div>
+
+              <div class="preview-viewport">
+                <img id="view-shot" src="./public/assets/aistudio/Screenshot_2026-11-15_182636_738da689.png"
+                  alt="FLUX-OS 01 Telemetry Workbench dashboard screenshot" width="1048" height="560" decoding="async"
+                  class="preview-screenshot" style="display:none;"
+                  onerror="this.style.display='none'; document.getElementById('view-live').style.display='grid';" />
+
+                <div id="view-live" class="mock-os">
+                  <aside class="mock-sidebar">
+                    <div>
+                      <div class="mock-brand">
+                        <span class="brand-logo-wrap">
+                          <img src="./icon-192.png" alt="FLUX logo" width="28" height="28" class="brand-logo-img"
+                            onerror="this.parentElement.classList.add('is-fallback')" />
+                          <svg class="brand-logo-svg-fallback" aria-hidden="true">
+                            <use href="#flux-saturn-logo"></use>
+                          </svg>
+                        </span>
+                        <div>
+                          <div style="font:600 12px/1 var(--font);color:var(--fg);">FLUX OS</div>
+                          <div class="label-muted">Operator</div>
+                        </div>
+                      </div>
+                      <div class="mock-search">
+                        <span>Command / Search…</span>
+                        <span class="mono-stat">⌘K</span>
+                      </div>
+                      <div class="mock-nav-item is-active"><span>01 Today</span><span class="mono-stat">1</span></div>
+                      <div class="mock-nav-item"><span>04 Dayflow</span><span class="mono-stat">2</span></div>
+                      <div class="mock-nav-item"><span>02 Academy</span><span class="mono-stat">3</span></div>
+                      <div class="mock-nav-item"><span>03 Wallet</span><span class="mono-stat">4</span></div>
+                      <div class="mock-nav-item"><span>06B Canvas</span><span class="mono-stat">5</span></div>
+                      <div class="mock-nav-item"><span>11 Habits</span><span class="mono-stat">6</span></div>
+                      <div class="mock-nav-item"><span>20 Focus</span><span class="mono-stat">7</span></div>
+                      <div class="mock-nav-item"><span>15 Identity</span><span class="mono-stat">8</span></div>
+                      <div class="mock-nav-item"><span>16 Study Vault</span><span class="mono-stat">9</span></div>
+                      <div class="mock-nav-item"><span>17 Bio-State</span><span class="mono-stat">NSDR</span></div>
+                      <div class="mock-nav-item"><span>18 Executive</span><span class="mono-stat">2×2</span></div>
+                    </div>
+                    <div class="label-muted" style="padding:8px;border-radius:8px;background:var(--surface-panel);">
+                      Background Audio: Off
+                    </div>
+                  </aside>
+
+                  <div class="mock-main">
+                    <div class="mock-main__header">
+                      <div>
+                        <div class="label-muted">01 Telemetry Workbench (2026-11-16)</div>
+                        <div style="font:600 20px/1.3 var(--font);color:var(--fg);margin-top:4px;">Good evening,
+                          Operator <span style="color:var(--fg3);font-weight:400;">(Semester 1)</span></div>
+                      </div>
+                      <span class="chip">Configure Operator</span>
+                    </div>
+
+                    <div class="mock-kpi-grid">
+                      <div class="mock-kpi">
+                        <div class="label-muted">Attendance</div>
+                        <div class="mock-kpi__val">78.4%</div>
+                        <div class="label-muted">33 / 42 sessions</div>
+                        <div class="seg-bar"><span class="on"></span><span class="on"></span><span
+                            class="on"></span><span class="on"></span><span class="on"></span><span
+                            class="on"></span><span class="on"></span><span class="on"></span><span
+                            class="on"></span><span></span><span></span><span></span></div>
+                      </div>
+                      <div class="mock-kpi">
+                        <div class="label-muted">Net Liquid Capital</div>
+                        <div class="mock-kpi__val">₹7,500</div>
+                        <div class="label-muted">In Pots: ₹7,500</div>
+                        <div class="seg-bar"><span class="on"></span><span class="on"></span><span
+                            class="on"></span><span class="on"></span><span class="on"></span><span
+                            class="on"></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                        </div>
+                      </div>
+                      <div class="mock-kpi">
+                        <div class="label-muted">Active Missions</div>
+                        <div class="mock-kpi__val">3</div>
+                        <div class="label-muted">14 completed</div>
+                        <div class="seg-bar"><span class="on"></span><span class="on"></span><span
+                            class="on"></span><span
+                            class="on"></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                        </div>
+                      </div>
+                      <div class="mock-kpi">
+                        <div class="label-muted">Deep Work</div>
+                        <div class="mock-kpi__val">150m</div>
+                        <div class="label-muted">LVL 2 (2550 XP)</div>
+                        <div class="seg-bar"><span class="on"></span><span class="on"></span><span
+                            class="on"></span><span class="on"></span><span class="on"></span><span
+                            class="on"></span><span
+                            class="on"></span><span></span><span></span><span></span><span></span><span></span></div>
+                      </div>
+                    </div>
+
+                    <div class="mock-row-2">
+                      <div class="mock-kpi">
+                        <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                          <span class="label-muted">Top 3 Priorities (1-1-1)</span>
+                          <span class="mono-stat">1 / 3 locked</span>
+                        </div>
+                        <div
+                          style="padding:8px 12px;border-radius:8px;background:var(--surface-active);font:400 12px/1.3 var(--font);color:var(--fg);margin-bottom:8px;">
+                          01 ✓ Complete OS Kernel Lab</div>
+                        <div
+                          style="padding:8px 12px;border-radius:8px;background:var(--surface-card);font:400 12px/1.3 var(--font);color:var(--fg2);margin-bottom:8px;">
+                          02 Revise Graph DP (1-3-7 Queue)</div>
+                        <div
+                          style="padding:8px 12px;border-radius:8px;background:var(--surface-card);font:400 12px/1.3 var(--font);color:var(--fg2);">
+                          03 Log Campus Wallet Ledger</div>
+                      </div>
+
+                      <div class="mock-kpi">
+                        <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                          <span class="label-muted">28-Day Consistency</span>
+                          <span class="mono-stat" style="color:var(--green);">19 / 28</span>
+                        </div>
+                        <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0;">
+                          <span style="height:12px;border-radius:4px;background:var(--g50);"></span>
+                          <span style="height:12px;border-radius:4px;background:var(--g50);"></span>
+                          <span style="height:12px;border-radius:4px;background:var(--purple);"></span>
+                          <span style="height:12px;border-radius:4px;background:var(--g50);"></span>
+                          <span style="height:12px;border-radius:4px;background:var(--g50);"></span>
+                          <span style="height:12px;border-radius:4px;background:var(--surface-track);"></span>
+                          <span style="height:12px;border-radius:4px;background:var(--g50);"></span>
+                        </div>
+                        <div class="label-muted">Rest Shield Active (Never Miss Twice)</div>
+                      </div>
+
+                      <div class="mock-kpi" style="display:flex;flex-direction:column;justify-content:space-between;">
+                        <div class="label-muted">Deep Work Timer</div>
+                        <div style="font:600 28px/1 var(--mono);color:var(--fg);margin:12px 0;">25:00</div>
+                        <div class="mono-stat" style="color:var(--green);">Standby (+25 XP)</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           3. EDITORIAL QUOTE BAND
+           ==================================================================== -->
+      <section class="quote-band" aria-label="Philosophy Quote">
+        <div class="wrap">
+          <blockquote class="quote-band__text">
+            “Your mind is for having ideas, not holding them.”
+          </blockquote>
+          <div class="quote-band__pill">
+            <span>David Allen, Getting Things Done (Built into 06B Innovation Canvas)</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           4. "FROM -> TO" TRANSFORMATION GRID
+           ==================================================================== -->
+      <section class="section" id="from-to" aria-labelledby="ft-title">
+        <div class="wrap">
+          <div class="section__head">
+            <h2 class="section__title" id="ft-title">Replace fragmented tabs with deterministic telemetry.</h2>
+            <p class="section__sub">Move from scattered cloud tools to one offline-first surface.</p>
+          </div>
+
+          <div class="from-to-grid">
+            <div class="ft-col">
+              <div class="ft-col__header">
+                <span class="label-muted">From: Fragmented noise</span>
+                <span class="chip">5 failure modes</span>
+              </div>
+              <div class="ft-row ft-row--muted">
+                <span>Scattered apps and browser tabs</span>
+                <span class="label-muted">Fragmented</span>
+              </div>
+              <div class="ft-row ft-row--muted">
+                <span>Cloud logins and monthly subscriptions</span>
+                <span class="label-muted">Locked in</span>
+              </div>
+              <div class="ft-row ft-row--muted">
+                <span>Mouse-heavy context switching</span>
+                <span class="label-muted">Slow</span>
+              </div>
+              <div class="ft-row ft-row--muted">
+                <span>Guessing attendance and exam revision dates</span>
+                <span class="label-muted">Unmeasured</span>
+              </div>
+              <div class="ft-row ft-row--muted">
+                <span>Passive streak counters that break once</span>
+                <span class="label-muted">Fragile</span>
+              </div>
+            </div>
+
+            <div class="ft-col ft-col--to">
+              <div class="ft-col__header">
+                <span class="label-muted" style="color:var(--fg);">To: FLUX-OS Telemetry</span>
+                <span class="chip" style="color:var(--green);">Local-first</span>
+              </div>
+              <div class="ft-row ft-row--sharp">
+                <span>13 modules in 1 local file</span>
+                <span class="ft-badge">Unified</span>
+              </div>
+              <div class="ft-row ft-row--sharp">
+                <span>0 servers and ₹0 running cost forever</span>
+                <span class="ft-badge">Owned</span>
+              </div>
+              <div class="ft-row ft-row--sharp">
+                <span>⌘K command bar, 1 to 9 keys, Ctrl+Space Voice HUD</span>
+                <span class="ft-badge ft-badge--red">Instant</span>
+              </div>
+              <div class="ft-row ft-row--sharp">
+                <span>75% attendance math and 1-3-7 Ebbinghaus queue</span>
+                <span class="ft-badge">Exact</span>
+              </div>
+              <div class="ft-row ft-row--sharp">
+                <span>1-1-1 constraints and 10,000h compound engine</span>
+                <span class="ft-badge">Resilient</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           5. INTERACTIVE "HOW IT WORKS"
+           ==================================================================== -->
+      <section class="section" id="how-it-works" aria-labelledby="how-title">
+        <div class="wrap">
+          <div class="section__head">
+            <h2 class="section__title" id="how-title">Capture in milliseconds. Compound for years.</h2>
+          </div>
+
+          <div class="how-layout">
+            <div class="how-steps" role="tablist" aria-label="Execution Steps">
+              <button type="button" class="how-step" role="tab" aria-selected="true" data-step="0">
+                <span class="how-step__num">01 Trigger</span>
+                <div class="how-step__title">⌘K or Ctrl+Space Voice HUD</div>
+                <div class="how-step__desc">Dictate or type missions straight into the active field.</div>
+              </button>
+              <button type="button" class="how-step" role="tab" aria-selected="false" data-step="1">
+                <span class="how-step__num">02 Action</span>
+                <div class="how-step__title">1-1-1 and Dayflow Free-Gap Slot</div>
+                <div class="how-step__desc">Lock 3 daily priorities and slot tasks into open gaps.</div>
+              </button>
+              <button type="button" class="how-step" role="tab" aria-selected="false" data-step="2">
+                <span class="how-step__num">03 Output</span>
+                <div class="how-step__title">+15 XP and 1-3-7 Spaced Queue</div>
+                <div class="how-step__desc">Earn XP toward 1200 × L^1.65 and schedule reviews.</div>
+              </button>
+            </div>
+
+            <div class="how-stage" id="how-stage-panel" aria-live="polite">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="label-muted" id="stage-code">Stage 01: Instant Telemetry Capture</span>
+                <span class="chip" id="stage-badge">Ctrl + Space</span>
+              </div>
+
+              <div id="stage-body" style="margin:28px 0;">
+                <div class="widget-box" style="padding:20px;">
+                  <div class="label-muted" style="margin-bottom:8px;">Voice HUD: 43×9 Dot Matrix Active</div>
+                  <div style="font:500 18px/1.4 var(--mono);color:var(--fg);">“Complete OS Kernel Lab by Friday 18:00”
+                  </div>
+                  <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+                    <span class="chip" style="color:var(--hud-trace);">Target: 01 Mission Queue</span>
+                    <span class="chip" style="color:var(--green);">Verified Readback ✓</span>
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <span class="label-muted">Zero network calls, stored in localStorage</span>
+                <a href="./README.md" class="mono-stat" style="color:var(--fg);">Read protocol specs ↗</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           6. ASYMMETRIC BENTO FEATURE GRID (6 WORKING MICRO-WIDGETS)
+           ==================================================================== -->
+      <section class="section" id="features" aria-labelledby="bento-title">
+        <div class="wrap">
+          <div class="section__head">
+            <h2 class="section__title" id="bento-title">Built like hardware. Runs like a text file.</h2>
+          </div>
+
+          <div class="bento-grid">
+            <!-- Card 1: Habit Matrix & 10,000h Calculator -->
+            <article class="bento-card bento-card--wide">
+              <div class="bento-card__top">
+                <h3 class="bento-card__title">Habit Matrix &amp; 10,000h Calculator</h3>
+                <p class="bento-card__blurb">Click cells to verify habits or deploy a purple Rest Shield.</p>
+              </div>
+
+              <div class="widget-box">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="label-muted">Weekly verification matrix</span>
+                  <span class="chip" id="habit-rate-pill">60m / day</span>
+                </div>
+                <div class="habit-days" id="habit-cells">
+                  <button type="button" class="habit-cell" data-state="done">MON<br>✓</button>
+                  <button type="button" class="habit-cell" data-state="done">TUE<br>✓</button>
+                  <button type="button" class="habit-cell" data-state="shield">WED<br>🛡</button>
+                  <button type="button" class="habit-cell" data-state="done">THU<br>✓</button>
+                  <button type="button" class="habit-cell" data-state="done">FRI<br>✓</button>
+                  <button type="button" class="habit-cell" data-state="empty">SAT<br>-</button>
+                  <button type="button" class="habit-cell" data-state="done">SUN<br>✓</button>
+                </div>
+                <div
+                  style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:8px;border-top:1px solid var(--hair);">
+                  <div>
+                    <div class="label-muted">1-Year</div>
+                    <div class="mono-stat" style="color:var(--fg);" id="h-1y">365 hrs (9.1 wks)</div>
+                  </div>
+                  <div>
+                    <div class="label-muted">5-Year</div>
+                    <div class="mono-stat" style="color:var(--fg);" id="h-5y">1,825 hrs (45.6 wks)</div>
+                  </div>
+                  <div>
+                    <div class="label-muted">10,000h Goal</div>
+                    <div class="mono-stat" style="color:var(--green);" id="h-bench">18.3% in 5Y</div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- Card 2: B.Tech 75% Attendance Projector -->
+            <article class="bento-card bento-card--narrow">
+              <div class="bento-card__top">
+                <h3 class="bento-card__title">75% Attendance Projector</h3>
+                <p class="bento-card__blurb">Real-time session math computes exact classes needed for 75% safety.</p>
+              </div>
+
+              <div class="widget-box">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="label-muted">Current aggregate</span>
+                  <span class="chip" id="att-count">8 / 11 Sessions</span>
+                </div>
+                <div style="font:600 32px/1.2 var(--font);color:var(--fg);margin:8px 0;" id="att-pct">72.7%</div>
+                <div class="mono-stat" id="att-msg">Need 1 consecutive attended class to reach 75% safety threshold.
+                </div>
+                <div class="att-btn-row">
+                  <button type="button" class="btn-light" id="btn-attend">+ Attend Class</button>
+                  <button type="button" class="btn-ghost" id="btn-bunk">Skip / Bunk</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Card 3: Campus Wallet Pay-Yourself-First -->
+            <article class="bento-card bento-card--third">
+              <div class="bento-card__top">
+                <h3 class="bento-card__title">Pay Yourself First Allocator</h3>
+                <p class="bento-card__blurb">Lock your savings cut percentage before computing safe-to-spend runway.</p>
+              </div>
+
+              <div class="widget-box">
+                <div style="display:flex;justify-content:space-between;" class="mono-stat">
+                  <span>Inflow: ₹15,000</span>
+                  <span>Cut: <span id="cut-val">50%</span></span>
+                </div>
+                <input type="range" min="10" max="80" value="50" class="flux-slider" id="wallet-slider"
+                  aria-label="Savings Cut Percentage" />
+                <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+                  <div style="padding:12px;border-radius:8px;background:var(--surface-card);">
+                    <div class="label-muted">Locked in Pots</div>
+                    <div style="font:600 16px/1.3 var(--mono);color:var(--green);" id="pot-val">₹7,500</div>
+                  </div>
+                  <div style="padding:12px;border-radius:8px;background:var(--surface-card);">
+                    <div class="label-muted">Safe to Spend</div>
+                    <div style="font:600 16px/1.3 var(--mono);color:var(--fg);" id="safe-val">₹7,500</div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- Card 4: Deep Work & 10m Impulse Delay -->
+            <article class="bento-card bento-card--third">
+              <div class="bento-card__top">
+                <h3 class="bento-card__title">Deep Work &amp; 10m Urge Delay</h3>
+                <p class="bento-card__blurb">Select focus blocks or trigger a 10-minute impulse containment shield.</p>
+              </div>
+
+              <div class="widget-box">
+                <div style="display:flex;gap:8px;margin-bottom:12px;" id="dw-pills">
+                  <button type="button" class="hw-tab" data-min="15:00" data-xp="+15 XP">15m</button>
+                  <button type="button" class="hw-tab" data-min="25:00" data-xp="+25 XP">25m</button>
+                  <button type="button" class="hw-tab" aria-selected="true" data-min="50:00"
+                    data-xp="+50 XP">50m</button>
+                  <button type="button" class="hw-tab" data-min="90:00" data-xp="+90 XP">90m</button>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                  <span style="font:600 26px/1 var(--mono);color:var(--fg);" id="dw-clock">50:00</span>
+                  <span class="chip" id="dw-xp">Awards +50 XP</span>
+                </div>
+                <button type="button" class="btn-ghost" style="width:100%;" id="btn-urge">Trigger 10m Impulse Delay (+10
+                  XP)</button>
+              </div>
+            </article>
+
+            <!-- Card 5: Bio-State 40Hz Gamma & NSDR -->
+            <article class="bento-card bento-card--third">
+              <div class="bento-card__top">
+                <h3 class="bento-card__title">Bio-State Lab &amp; 40Hz Audio</h3>
+                <p class="bento-card__blurb">Synthesizes 40Hz Gamma binaural audio with a 4-4-6 NSDR breathing guide.
+                </p>
+              </div>
+
+              <div class="widget-box">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;" id="audio-pills">
+                  <button type="button" class="hw-tab" aria-selected="true" data-track="40Hz Gamma Binaural">40Hz
+                    Gamma</button>
+                  <button type="button" class="hw-tab" data-track="Pink Noise Filter">Pink</button>
+                  <button type="button" class="hw-tab" data-track="Brown Noise Deep">Brown</button>
+                  <button type="button" class="hw-tab" data-track="NSDR Guided">NSDR</button>
+                </div>
+                <div class="nsdr-row">
+                  <div class="nsdr-orb">4-4-6</div>
+                  <div>
+                    <div style="font:500 13px/1.3 var(--font);color:var(--fg);" id="track-label">Track: 40Hz Gamma
+                      Binaural</div>
+                    <div class="label-muted" style="margin-top:4px;">4s Inhale, 4s Hold, 6s Exhale</div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- Card 6: Dayflow Free-Gap & 1-1-1 Constraint -->
+            <article class="bento-card" style="grid-column: span 12;">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+                <div class="bento-card__top">
+                  <h3 class="bento-card__title">Auto-Computed Free Gaps &amp; Ebbinghaus 1-3-7 Schedule</h3>
+                  <p class="bento-card__blurb">Audits unallocated timeline hours and schedules +1, +3, +7 day revisions.
+                  </p>
+                </div>
+                <button type="button" class="btn-light" id="btn-slot-gap">Slot Task into 2h 15m Free Gap</button>
+              </div>
+
+              <div class="widget-box"
+                style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
+                <div style="padding:12px;border-radius:8px;background:var(--surface-card);">
+                  <div class="label-muted">09:00 to 11:00 (Class)</div>
+                  <div style="font:500 13px/1.4 var(--font);color:var(--fg);margin-top:4px;">Operating Systems Lecture
+                  </div>
+                </div>
+                <div
+                  style="padding:12px;border-radius:8px;background:var(--green-soft);box-shadow:0 0 0 1px var(--green);"
+                  id="free-gap-slot">
+                  <div class="mono-stat" style="color:var(--green);">11:00 to 13:15 (2h 15m Free Gap)</div>
+                  <div style="font:500 13px/1.4 var(--font);color:var(--fg);margin-top:4px;" id="gap-status">
+                    Unallocated, ready for 1-1-1 Priority</div>
+                </div>
+                <div style="padding:12px;border-radius:8px;background:var(--surface-card);">
+                  <div class="label-muted">1-3-7 Study Vault Queue</div>
+                  <div class="mono-stat" style="color:var(--hud-trace);margin-top:4px;">Day +1: Nov 17, +3: Nov 19, +7:
+                    Nov 23</div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           7. KEYBOARD-FIRST BAND + 13-MODULE CHIP STRIP
+           ==================================================================== -->
+      <section class="section" id="modules" aria-labelledby="kb-title">
+        <div class="wrap">
+          <div class="kb-band">
+            <div>
+              <h2 class="section__title" id="kb-title" style="text-align:left;font-size:32px;">Ctrl+Space and the page
+                listens.</h2>
+              <p style="font:400 14px/1.5 var(--font);color:var(--fg2);margin-top:12px;">
+                Press <kbd class="chip">1</kbd> through <kbd class="chip">9</kbd> on your keyboard right now to
+                highlight modules below.
+              </p>
+
+              <div class="voice-hud-pill">
+                <span class="mono-stat" style="color:var(--fg);">Voice HUD</span>
+                <div class="hud-matrix" aria-hidden="true">
+                  <span></span><span class="beam"></span><span class="beam"></span><span></span>
+                  <span class="beam"></span><span class="beam"></span><span class="beam"></span><span></span>
+                  <span></span><span class="beam"></span><span></span><span></span>
+                </div>
+                <span class="mono-stat" style="color:var(--hud-trace);">43×9</span>
+              </div>
+            </div>
+
+            <div class="keycap-grid" aria-label="Interactive Shortcut Keycaps">
+              <button type="button" class="keycap keycap--wide" data-key="cmdk"><span>⌘ / Ctrl +
+                  K</span><small>Palette</small></button>
+              <button type="button" class="keycap keycap--wide" data-key="voice"><span>Ctrl + Space</span><small>Voice
+                  HUD</small></button>
+              <button type="button" class="keycap" data-key="vault"><span>H → O</span><small>Vault</small></button>
+              <button type="button" class="keycap" data-key="esc"><span>Esc</span><small>Lock</small></button>
+              <button type="button" class="keycap" data-num="1"><span>1</span><small>Today</small></button>
+              <button type="button" class="keycap" data-num="2"><span>2</span><small>Dayflow</small></button>
+              <button type="button" class="keycap" data-num="3"><span>3</span><small>Academy</small></button>
+              <button type="button" class="keycap" data-num="4"><span>4</span><small>Wallet</small></button>
+              <button type="button" class="keycap" data-num="5"><span>5</span><small>Canvas</small></button>
+              <button type="button" class="keycap" data-num="6"><span>6</span><small>Habits</small></button>
+              <button type="button" class="keycap" data-num="7"><span>7</span><small>Focus</small></button>
+              <button type="button" class="keycap" data-num="8"><span>8</span><small>Identity</small></button>
+              <button type="button" class="keycap" data-num="9"><span>9</span><small>Study</small></button>
+              <button type="button" class="keycap keycap--wide" data-key="altv"><span>Alt +
+                  V</span><small>Classified</small></button>
+              <button type="button" class="keycap" data-key="pin"><span>PIN</span><small>Core</small></button>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <span class="label-muted">Thirteen modules across five families on one local surface</span>
+            <a href="./README.md" class="btn-ghost">Explore all 8 research frameworks &amp; full manual ↗</a>
+          </div>
+
+          <div class="module-families">
+            <div class="mod-col">
+              <div class="mod-col__title">Daily Command</div>
+              <div class="mod-chip" data-mod="1"><span>01 Today</span><span class="mono-stat">1</span></div>
+              <div class="mod-chip" data-mod="2"><span>04 Dayflow</span><span class="mono-stat">2</span></div>
+              <div class="mod-chip" data-mod="cmdk"><span>Command Palette</span><span class="mono-stat">⌘K</span></div>
+            </div>
+            <div class="mod-col">
+              <div class="mod-col__title">Execution</div>
+              <div class="mod-chip" data-mod="3"><span>02 Academy</span><span class="mono-stat">3</span></div>
+              <div class="mod-chip" data-mod="4"><span>03 Wallet</span><span class="mono-stat">4</span></div>
+              <div class="mod-chip" data-mod="5"><span>06B Innovation</span><span class="mono-stat">5</span></div>
+            </div>
+            <div class="mod-col">
+              <div class="mod-col__title">Behaviour</div>
+              <div class="mod-chip" data-mod="6"><span>11 Habit Matrix</span><span class="mono-stat">6</span></div>
+              <div class="mod-chip" data-mod="7"><span>20 Focus Discipline</span><span class="mono-stat">7</span></div>
+              <div class="mod-chip" data-mod="8"><span>15 Habit Design</span><span class="mono-stat">8</span></div>
+              <div class="mod-chip" data-mod="9"><span>16 Study Vault</span><span class="mono-stat">9</span></div>
+            </div>
+            <div class="mod-col">
+              <div class="mod-col__title">Body &amp; Mind</div>
+              <div class="mod-chip"><span>17 Bio-State Lab</span><span class="mono-stat">NSDR</span></div>
+              <div class="mod-chip"><span>18 Executive Lab</span><span class="mono-stat">2×2</span></div>
+              <div class="mod-chip"><span>19 Trajectory</span><span class="mono-stat">SVG</span></div>
+            </div>
+            <div class="mod-col">
+              <div class="mod-col__title">System</div>
+              <div class="mod-chip" data-mod="pin"><span>14 System Core</span><span class="mono-stat">8-Slot</span>
+              </div>
+              <div class="mod-chip" data-mod="vault"><span>08/09 Vault</span><span class="mono-stat">H→O</span></div>
+              <div class="mod-chip" data-mod="voice"><span>Voice HUD</span><span class="mono-stat">^SPC</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           7B. UPCOMING CAPABILITIES
+           ==================================================================== -->
+      <section class="section" id="upcoming" aria-labelledby="upcoming-title">
+        <div class="wrap">
+          <div class="upcoming-header">
+            <div class="upcoming-header__copy">
+              <h2 class="upcoming-header__title" id="upcoming-title">There’s a module coming for that.</h2>
+              <p class="upcoming-header__sub">Upcoming local-first integrations and telemetry engines built straight
+                into FLUX-OS.</p>
+            </div>
+
+            <div class="upcoming-filters" role="tablist" aria-label="Filter upcoming capabilities">
+              <button type="button" class="up-filter-btn" role="tab" aria-selected="true"
+                data-up-filter="all">All</button>
+              <button type="button" class="up-filter-btn" role="tab" aria-selected="false" data-up-filter="code">Code
+                &amp; Dev</button>
+              <button type="button" class="up-filter-btn" role="tab" aria-selected="false" data-up-filter="ai">AI &amp;
+                Sync</button>
+              <button type="button" class="up-filter-btn" role="tab" aria-selected="false"
+                data-up-filter="automation">Automation</button>
+              <button type="button" class="up-filter-btn" role="tab" aria-selected="false"
+                data-up-filter="mobile">Mobile</button>
+            </div>
+          </div>
+
+          <div class="upcoming-grid" id="upcoming-cards-grid">
+            <article class="upcoming-card upcoming-card--emerald" data-up-cat="code">
+              <div>
+                <div class="up-card__head">
+                  <div class="up-card__icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                      <path fill-rule="evenodd" clip-rule="evenodd"
+                        d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+                    </svg>
+                  </div>
+                  <span class="up-card__chevron" aria-hidden="true">&gt;</span>
+                </div>
+                <h3 class="up-card__title">GitHub Telemetry</h3>
+                <p class="up-card__desc">Track daily commit streaks, active repositories, and open pull requests without
+                  leaving your keyboard.</p>
+              </div>
+
+              <div class="up-card__preview" aria-label="GitHub Telemetry Preview">
+                <div class="gh-repo-pill">
+                  <span>shrishailamaganoor-creator/FLUX-OS</span>
+                </div>
+                <div class="gh-heatmap" id="gh-heatmap-grid" aria-hidden="true"></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="chip" style="color:var(--emerald-l4);background:var(--green-soft);">14d Streak
+                    (+42)</span>
+                  <span class="label-muted">Code &amp; Dev</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="upcoming-card upcoming-card--purple" data-up-cat="ai">
+              <div>
+                <div class="up-card__head">
+                  <div class="up-card__icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path
+                        d="M12 3l1.9 5.8a2 2 0 001.3 1.3L21 12l-5.8 1.9a2 2 0 00-1.3 1.3L12 21l-1.9-5.8a2 2 0 00-1.3-1.3L3 12l5.8-1.9a2 2 0 001.3-1.3L12 3z" />
+                    </svg>
+                  </div>
+                  <span class="up-card__chevron" aria-hidden="true">&gt;</span>
+                </div>
+                <h3 class="up-card__title">Local AI Co-Pilot</h3>
+                <p class="up-card__desc">Run private, offline LLM summaries on your Study Vault notes and auto-generate
+                  1-3-7 revision cards.</p>
+              </div>
+
+              <div class="up-card__preview" aria-label="Local AI Co-Pilot Preview">
+                <div class="ai-prompt-box">
+                  <div style="color:var(--purple-text);">&gt; Summarize OS_Kernel_Notes.md</div>
+                  <div style="color:var(--fg);margin-top:4px;">→ 3 Flashcards generated</div>
+                  <div style="color:var(--green);font-size:11px;margin-top:4px;">(0ms cloud latency)</div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="chip" style="color:var(--purple-text);background:var(--purple-soft);">1-3-7
+                    Auto-Queue</span>
+                  <span class="label-muted">AI &amp; Sync</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="upcoming-card upcoming-card--cobalt" data-up-cat="ai mobile">
+              <div>
+                <div class="up-card__head">
+                  <div class="up-card__icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="2" y="4" width="8" height="14" rx="1.5" />
+                      <rect x="15" y="7" width="7" height="13" rx="1.5" />
+                      <path d="M10 11h5" />
+                    </svg>
+                  </div>
+                  <span class="up-card__chevron" aria-hidden="true">&gt;</span>
+                </div>
+                <h3 class="up-card__title">Encrypted P2P Vault Sync</h3>
+                <p class="up-card__desc">Sync your localStorage state across laptop and phone via zero-knowledge QR
+                  pairing, with no account required.</p>
+              </div>
+
+              <div class="up-card__preview" aria-label="Encrypted P2P Vault Sync Preview">
+                <div class="p2p-nodes">
+                  <span class="p2p-node">Desktop<br><small style="color:var(--fg3);">Local</small></span>
+                  <span style="color:var(--blue);font-size:11px;text-align:center;">Encrypted<br>QR Tunnel</span>
+                  <span class="p2p-node">Mobile<br><small style="color:var(--fg3);">PWA</small></span>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="chip" style="color:var(--blue);background:var(--cobalt-soft);">E2EE (0 Servers)</span>
+                  <span class="label-muted">AI &amp; Sync</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="upcoming-card upcoming-card--crimson" data-up-cat="automation">
+              <div>
+                <div class="up-card__head">
+                  <div class="up-card__icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="4" width="18" height="18" rx="2" />
+                      <line x1="16" y1="2" x2="16" y2="6" />
+                      <line x1="8" y1="2" x2="8" y2="6" />
+                      <line x1="3" y1="10" x2="21" y2="10" />
+                    </svg>
+                  </div>
+                  <span class="up-card__chevron" aria-hidden="true">&gt;</span>
+                </div>
+                <h3 class="up-card__title">Automated Calendar &amp; Class Timetable Import</h3>
+                <p class="up-card__desc">Parse semester <code>.ics</code> timetables directly into 04 Dayflow to
+                  auto-calculate free deep-work gaps.</p>
+              </div>
+
+              <div class="up-card__preview" aria-label="Timetable Import Preview">
+                <div class="ics-block">09:00 CS101 Lecture (.ics)</div>
+                <div class="ics-block ics-block--gap">→ Auto-detected 2h 15m Free Gap</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span class="chip" style="color:var(--crimson-text);background:var(--crimson-soft);">04 Dayflow
+                    Parser</span>
+                  <span class="label-muted">Automation</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           8. NUMBERS BAND
+           ==================================================================== -->
+      <section class="section" aria-label="Key Telemetry Metrics">
+        <div class="wrap">
+          <div class="numbers-grid">
+            <div class="num-cell">
+              <div class="num-cell__big">13</div>
+              <div class="num-cell__cap">Integrated Modules</div>
+            </div>
+            <div class="num-cell">
+              <div class="num-cell__big">1</div>
+              <div class="num-cell__cap">File To Load</div>
+            </div>
+            <div class="num-cell">
+              <div class="num-cell__big">0</div>
+              <div class="num-cell__cap">Servers Or Trackers</div>
+            </div>
+            <div class="num-cell">
+              <div class="num-cell__big">₹0</div>
+              <div class="num-cell__cap">Running Cost</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           9. DEVICE INSTALLATION // WEB APP
+           ==================================================================== -->
+      <section class="section" id="download" aria-labelledby="dl-title">
+        <div class="wrap">
+          <div class="dl-box">
+            <h2 class="section__title" id="dl-title" style="font-size:34px;">Install FLUX on your device.</h2>
+
+            <div class="widget-box"
+              style="margin:24px 0;text-align:left;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;">
+              <div style="display:flex;align-items:center;gap:16px;min-width:0;flex:1;">
+                <span class="brand-logo-wrap" style="width:44px;height:44px;border-radius:12px;">
+                  <img src="./icon-192.png" alt="FLUX App Icon" width="44" height="44" class="brand-logo-img"
+                    onerror="this.parentElement.classList.add('is-fallback')" />
+                  <svg class="brand-logo-svg-fallback" aria-hidden="true">
+                    <use href="#flux-saturn-logo"></use>
+                  </svg>
+                </span>
+                <div style="min-width:0;">
+                  <div class="mono-stat" style="color:var(--fg3);">Device Installation // Web App</div>
+                  <p style="font:400 14px/1.45 var(--font);color:var(--fg2);margin-top:4px;">
+                    Install FLUX on your device for instant offline launch, dedicated window mode, and Start Menu / home
+                    screen access.
+                  </p>
+                </div>
+              </div>
+              <button type="button" class="btn-light" id="section-install-btn">
+                <span aria-hidden="true">↓</span>
+                <span>Install FLUX App</span>
+              </button>
+            </div>
+
+            <div class="os-tabs" role="tablist" aria-label="Device Install Guide">
+              <button type="button" class="os-tab" role="tab" aria-selected="true" data-os="windows">Windows /
+                Desktop</button>
+              <button type="button" class="os-tab" role="tab" aria-selected="false" data-os="macos">macOS</button>
+              <button type="button" class="os-tab" role="tab" aria-selected="false" data-os="android">Android</button>
+              <button type="button" class="os-tab" role="tab" aria-selected="false" data-os="ios">iPhone / iPad</button>
+            </div>
+
+            <div class="os-cmd">
+              <span id="os-instruction">Open FLUX in Chrome or Edge and click Install FLUX App (or the install icon in
+                the address bar) for a standalone desktop window.</span>
+            </div>
+
+            <div style="display:flex;justify-content:center;flex-wrap:wrap;gap:12px;">
+              <a href="https://shrishailamaganoor-creator.github.io/FLUX-OS/" target="_blank" rel="noopener"
+                class="btn-ghost">
+                <span>Open Live Web App ↗</span>
+              </a>
+              <a href="./README.md" class="btn-ghost">
+                <span>Read Architecture &amp; Book Matrix ↗</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ======================================================================
+         FOOTER
+         ====================================================================== -->
+    <footer class="footer" role="contentinfo">
+      <div class="wrap">
+        <div class="footer__grid">
+          <div>
+            <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+              <span class="brand-logo-wrap">
+                <img src="./icon-192.png" alt="FLUX-OS Logo" width="28" height="28" class="brand-logo-img"
+                  onerror="this.parentElement.classList.add('is-fallback')" />
+                <svg class="brand-logo-svg-fallback" aria-hidden="true">
+                  <use href="#flux-saturn-logo"></use>
+                </svg>
+              </span>
+              <span style="font:600 15px/1 var(--font);color:var(--fg);">FLUX-OS</span>
+            </div>
+            <p class="mono-stat" style="color:var(--fg3);line-height:1.6;">
+              v3.6.0 (commit 7c82b4b), built by Shrishaila M.<br />
+              Everything stays on your device. Nothing leaves it.
+            </p>
+          </div>
+
+          <div class="footer__col">
+            <h3>Modules</h3>
+            <ul>
+              <li><a href="#modules">01 Today &amp; 04 Dayflow</a></li>
+              <li><a href="#features">02 Academy &amp; 03 Wallet</a></li>
+              <li><a href="#features">11 Habit Matrix &amp; 16 Study Vault</a></li>
+              <li><a href="#features">17 Bio-State &amp; 18 Executive Lab</a></li>
+            </ul>
+          </div>
+
+          <div class="footer__col">
+            <h3>Documentation</h3>
+            <ul>
+              <li><a href="./README.md#2-core-philosophy-from-book-principles-to-working-protocols">8 Book Frameworks
+                  Matrix</a></li>
+              <li><a href="./README.md#3-complete-module-by-module-architecture">13-Module Architecture</a></li>
+              <li><a href="./README.md#4-quick-start--keyboard-shortcuts">Keyboard &amp; Storage Spec</a></li>
+            </ul>
+          </div>
+
+          <div class="footer__col">
+            <h3>Project</h3>
+            <ul>
+              <li><a href="https://shrishailamaganoor-creator.github.io/FLUX-OS/" target="_blank" rel="noopener">Live
+                  Web App ↗</a></li>
+              <li><a href="https://github.com/shrishailamaganoor-creator/FLUX-OS" target="_blank" rel="noopener">GitHub
+                  Repository ↗</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer__bottom">
+          <span>No analytics. No cookies. No network calls after load. Tab-scoped hotkeys; Web Speech requires
+            Chrome/Edge.</span>
+          <span>Shrishaila M</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ========================================================================
+       INTERACTIVE BEHAVIOUR (VANILLA JS)
+       ======================================================================== -->
+  <script>
+    (function () {
+      // 1. Navbar scroll state
+      const navbar = document.getElementById('navbar');
+      window.addEventListener('scroll', () => {
+        navbar.setAttribute('data-scrolled', window.scrollY > 24 ? 'true' : 'false');
+      }, { passive: true });
+
+      // 2. PWA Device Install & Platform Guide
+      let deferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+      });
+
+      const ua = navigator.userAgent.toLowerCase();
+      let detectedOS = 'windows';
+      if (/iphone|ipad|ipod/.test(ua)) detectedOS = 'ios';
+      else if (ua.includes('android')) detectedOS = 'android';
+      else if (ua.includes('mac')) detectedOS = 'macos';
+
+      const osCommands = {
+        windows: 'Open FLUX in Chrome or Edge and click Install FLUX App (or the install icon in the address bar) for a standalone desktop window.',
+        macos: 'Open FLUX in Chrome, Edge, or Safari (File → Add to Dock) to launch FLUX as a dedicated macOS app.',
+        android: 'Open FLUX in Chrome on Android and tap Install FLUX App (or Menu → Add to Home screen) for full-screen offline access.',
+        ios: 'Open FLUX in Safari on iPhone or iPad, tap Share, then tap Add to Home Screen.'
+      };
+
+      const osTabs = document.querySelectorAll('.os-tab');
+      const osInstr = document.getElementById('os-instruction');
+      function selectOS(os) {
+        osTabs.forEach((t) => t.setAttribute('aria-selected', t.dataset.os === os ? 'true' : 'false'));
+        if (osInstr && osCommands[os]) osInstr.textContent = osCommands[os];
+      }
+      osTabs.forEach((t) => t.addEventListener('click', () => selectOS(t.dataset.os)));
+      selectOS(detectedOS);
+
+      async function handleInstallApp() {
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          await deferredInstallPrompt.userChoice.catch(() => { });
+          deferredInstallPrompt = null;
+          return;
+        }
+        window.open('https://shrishailamaganoor-creator.github.io/FLUX-OS/', '_blank', 'noopener');
+      }
+      document.getElementById('hero-install-btn')?.addEventListener('click', handleInstallApp);
+      document.getElementById('section-install-btn')?.addEventListener('click', handleInstallApp);
+
+      // 3. Hardware Window Preview Mode Toggle
+      const previewTabs = document.querySelectorAll('[data-preview-mode]');
+      const viewLive = document.getElementById('view-live');
+      const viewShot = document.getElementById('view-shot');
+      previewTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const isShot = tab.dataset.previewMode === 'shot';
+          previewTabs.forEach((t) => t.setAttribute('aria-selected', t === tab ? 'true' : 'false'));
+          if (viewLive && viewShot) {
+            viewLive.style.display = isShot ? 'none' : 'grid';
+            viewShot.style.display = isShot ? 'block' : 'none';
+          }
+        });
+      });
+
+      // 4. Interactive How-It-Works 3 Steps
+      const stepData = [
+        {
+          code: 'Stage 01: Instant Telemetry Capture',
+          badge: 'Ctrl + Space',
+          html: '<div class="widget-box" style="padding:20px;"><div class="label-muted" style="margin-bottom:8px;">Voice HUD: 43×9 Dot Matrix Active</div><div style="font:500 18px/1.4 var(--mono);color:var(--fg);">“Complete OS Kernel Lab by Friday 18:00”</div><div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><span class="chip" style="color:var(--hud-trace);">Target: 01 Mission Queue</span><span class="chip" style="color:var(--green);">Verified Readback ✓</span></div></div>'
+        },
+        {
+          code: 'Stage 02: Dayflow Gap & 1-1-1 Lock',
+          badge: '04 Dayflow',
+          html: '<div class="widget-box" style="padding:20px;"><div class="label-muted" style="margin-bottom:8px;">Unallocated Gap Detected: 11:00 to 13:15</div><div style="font:500 18px/1.4 var(--mono);color:var(--fg);">Slotted into 2h 15m Free Gap (Priority 01 / 03)</div><div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><span class="chip" style="color:var(--green);">1-1-1 Constraint Locked</span><span class="chip">Timeline Synced</span></div></div>'
+        },
+        {
+          code: 'Stage 03: XP Telemetry & 1-3-7 Queue',
+          badge: '+15 XP',
+          html: '<div class="widget-box" style="padding:20px;"><div class="label-muted" style="margin-bottom:8px;">Ebbinghaus Spaced Revision Scheduled</div><div style="font:500 18px/1.4 var(--mono);color:var(--fg);">Reviews queued for +1d, +3d, and +7d</div><div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;"><span class="chip" style="color:var(--green);">+15 XP Awarded</span><span class="chip" style="color:var(--purple-text);">Level Progress Updated</span></div></div>'
+        }
+      ];
+      const howSteps = document.querySelectorAll('.how-step');
+      const stageCode = document.getElementById('stage-code');
+      const stageBadge = document.getElementById('stage-badge');
+      const stageBody = document.getElementById('stage-body');
+      howSteps.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.step || 0);
+          const item = stepData[idx];
+          howSteps.forEach((b) => b.setAttribute('aria-selected', b === btn ? 'true' : 'false'));
+          if (item && stageCode && stageBadge && stageBody) {
+            stageCode.textContent = item.code;
+            stageBadge.textContent = item.badge;
+            stageBody.innerHTML = item.html;
+          }
+        });
+      });
+
+      // 5. Habit Matrix Cell Toggle + 10,000h Calc
+      const habitCells = document.querySelectorAll('.habit-cell');
+      const h1y = document.getElementById('h-1y');
+      const h5y = document.getElementById('h-5y');
+      const hBench = document.getElementById('h-bench');
+      const ratePill = document.getElementById('habit-rate-pill');
+      function updateHabitMath() {
+        const doneCount = document.querySelectorAll('.habit-cell[data-state="done"]').length;
+        const shieldCount = document.querySelectorAll('.habit-cell[data-state="shield"]').length;
+        const minsPerDay = Math.round(((doneCount + shieldCount * 0.5) / 7) * 60);
+        const hrsYear = Math.round((minsPerDay / 60) * 365);
+        const hrs5y = hrsYear * 5;
+        const pct = ((hrs5y / 10000) * 100).toFixed(1);
+        if (ratePill) ratePill.textContent = minsPerDay + 'm / day';
+        if (h1y) h1y.textContent = hrsYear + ' hrs (' + (hrsYear / 40).toFixed(1) + ' wks)';
+        if (h5y) h5y.textContent = hrs5y.toLocaleString() + ' hrs (' + (hrs5y / 40).toFixed(1) + ' wks)';
+        if (hBench) hBench.textContent = pct + '% in 5Y';
+      }
+      habitCells.forEach((cell) => {
+        cell.addEventListener('click', () => {
+          const day = cell.textContent.slice(0, 3);
+          const cur = cell.dataset.state;
+          const next = cur === 'done' ? 'shield' : cur === 'shield' ? 'empty' : 'done';
+          cell.dataset.state = next;
+          cell.innerHTML = day + '<br>' + (next === 'done' ? '✓' : next === 'shield' ? '🛡' : '-');
+          updateHabitMath();
+        });
+      });
+
+      // 6. 75% Attendance Projector
+      let attended = 8;
+      let total = 11;
+      const attPct = document.getElementById('att-pct');
+      const attCount = document.getElementById('att-count');
+      const attMsg = document.getElementById('att-msg');
+      function renderAttendance() {
+        const pct = (attended / total) * 100;
+        if (attPct) attPct.textContent = pct.toFixed(1) + '%';
+        if (attCount) attCount.textContent = attended + ' / ' + total + ' Sessions';
+        if (attMsg) {
+          if (pct >= 75) {
+            const margin = Math.floor(attended / 0.75 - total);
+            attMsg.textContent = 'Safe zone: you can bunk ' + Math.max(0, margin) + ' class(es) and stay above 75%.';
+            attMsg.style.color = 'var(--green)';
+          } else {
+            const need = Math.ceil((0.75 * total - attended) / 0.25);
+            attMsg.textContent = 'Need ' + need + ' consecutive attended class(es) to reach 75% safety threshold.';
+            attMsg.style.color = 'var(--red)';
+          }
+        }
+      }
+      document.getElementById('btn-attend')?.addEventListener('click', () => { attended++; total++; renderAttendance(); });
+      document.getElementById('btn-bunk')?.addEventListener('click', () => { total++; renderAttendance(); });
+
+      // 7. Wallet Pay-Yourself-First Slider
+      const slider = document.getElementById('wallet-slider');
+      const cutVal = document.getElementById('cut-val');
+      const potVal = document.getElementById('pot-val');
+      const safeVal = document.getElementById('safe-val');
+      slider?.addEventListener('input', () => {
+        const pct = Number(slider.value);
+        const pot = Math.round((15000 * pct) / 100);
+        const safe = 15000 - pot;
+        if (cutVal) cutVal.textContent = pct + '%';
+        if (potVal) potVal.textContent = '₹' + pot.toLocaleString('en-IN');
+        if (safeVal) safeVal.textContent = '₹' + safe.toLocaleString('en-IN');
+      });
+
+      // 8. Deep Work & Impulse Delay
+      const dwClock = document.getElementById('dw-clock');
+      const dwXp = document.getElementById('dw-xp');
+      const dwPills = document.querySelectorAll('#dw-pills .hw-tab');
+      dwPills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          dwPills.forEach((p) => p.setAttribute('aria-selected', p === pill ? 'true' : 'false'));
+          if (dwClock) dwClock.textContent = pill.dataset.min || '50:00';
+          if (dwXp) dwXp.textContent = 'Awards ' + (pill.dataset.xp || '+50 XP');
+        });
+      });
+      document.getElementById('btn-urge')?.addEventListener('click', (e) => {
+        e.currentTarget.textContent = 'Shield Active: 10:00 Urge Containment (+10 XP)';
+      });
+
+      // 9. Bio-State Audio Pills
+      const trackLabel = document.getElementById('track-label');
+      const audioPills = document.querySelectorAll('#audio-pills .hw-tab');
+      audioPills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          audioPills.forEach((p) => p.setAttribute('aria-selected', p === pill ? 'true' : 'false'));
+          if (trackLabel) trackLabel.textContent = 'Track: ' + (pill.dataset.track || '40Hz Gamma Binaural');
+        });
+      });
+
+      // 10. Dayflow Free-Gap Slotter
+      document.getElementById('btn-slot-gap')?.addEventListener('click', () => {
+        const status = document.getElementById('gap-status');
+        if (status) status.textContent = 'Slotted: Deep Work OS Kernel Lab (11:00 to 13:15)';
+      });
+
+      // 11. Keyboard Highlighting (1-9 + keycaps)
+      function highlightMod(key) {
+        document.querySelectorAll('.keycap').forEach((k) => {
+          const match = k.dataset.num === key || k.dataset.key === key;
+          k.setAttribute('data-active', match ? 'true' : 'false');
+        });
+        document.querySelectorAll('.mod-chip').forEach((c) => {
+          c.setAttribute('data-highlight', c.dataset.mod === key ? 'true' : 'false');
+        });
+      }
+      document.querySelectorAll('.keycap').forEach((k) => {
+        k.addEventListener('click', () => highlightMod(k.dataset.num || k.dataset.key || ''));
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (e.key >= '1' && e.key <= '9') highlightMod(e.key);
+      });
+
+      // 12. GitHub 7x12 Heatmap
+      const heatmap = document.getElementById('gh-heatmap-grid');
+      if (heatmap) {
+        const levels = ['', 'l1', 'l2', 'l3', 'l4'];
+        for (let i = 0; i < 84; i++) {
+          const cell = document.createElement('span');
+          const lv = levels[(i * 7 + (i % 5)) % levels.length];
+          cell.className = 'gh-cell' + (lv ? ' ' + lv : '');
+          heatmap.appendChild(cell);
+        }
+      }
+
+      // 13. Upcoming Capabilities Filter
+      const upButtons = document.querySelectorAll('[data-up-filter]');
+      const upCards = document.querySelectorAll('#upcoming-cards-grid .upcoming-card');
+      upButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const filter = btn.dataset.upFilter || 'all';
+          upButtons.forEach((b) => b.setAttribute('aria-selected', b === btn ? 'true' : 'false'));
+          upCards.forEach((card) => {
+            const cats = (card.dataset.upCat || '').split(' ');
+            card.hidden = filter !== 'all' && !cats.includes(filter);
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+
+</html>
