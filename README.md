@@ -7,7 +7,7 @@
 - **Repository:** [https://github.com/shrishailamaganoor-creator/FLUX-OS](https://github.com/shrishailamaganoor-creator/FLUX-OS)
 - **Architecture:** React 19 + TypeScript + Vite + Tailwind CSS v4 + Recharts (plus precompiled static bundle in `./compiled/`)
 - **Persistence:** 100% Local-First (`localStorage` + `IndexedDB`) · Zero Backend · Zero Cloud Database · `$0` Operating Cost
-- **Offline & Installable:** Progressive Web App (`manifest.webmanifest`, installed title **`FLUX`**, Network-First Service Worker `sw.js` `flux-v3.9.0`, and smart device installer in **System Core**)
+- **Offline & Installable:** Progressive Web App (`manifest.webmanifest`, installed title **`FLUX`**, Network-First Service Worker `sw.js` `flux-v3.10.0`, and smart device installer in **System Core**)
 - **Design System:** 2 Calibrated Engineering Themes (`Direction A: Obsidian Precision`, `Direction B: Editorial Paper`)
 
 ---
@@ -24,6 +24,7 @@ FLUX-OS is shaped continuously by real student and builder feedback—keeping co
   - Made the `+ New Exam / Submission` creation drawer collapsible in **Closest Window** so upcoming deadlines stay crisp.
   - Fixed mobile (`390px`) layout fitting across the Mon–Sun Week Strip, `EDITING SELECTED DATE` bar, and 7-column Monthly calendar grid.
 - **Standalone Life Wheel & Life in Weeks (`08 // Life Wheel & Weeks`) + Compact 4-Channel Focus Audio:** Kept **Life Wheel & Life in Weeks** (`LifeAuditView`) directly without Pulse clutter, and restored a compact **Focus Audio Console** (`Pink Noise`, `Brown Noise`, `White Noise`, `40Hz Binaural` + sleep timer + output gain) directly inside **Focus & Blockit Lock** and **Today**.
+- **Notion-Inspired Mobile & Tablet App Shell (`src/components/MobileTabletNav.tsx`) + Compact PC Settings:** On phones (`320px–430px`) and tablets (`768px–1023px`), FLUX renders a dedicated frosted pill top navigation bar with a left **Workspace/Profile Dropdown** (modules switcher, profile editor, theme toggle, focus audio channels, System Core settings, and wipe action) plus a safe-area **Fixed Bottom Action Bar** (`Search`, `Command Assistant`, `+ Quick Create`). Desktop (`1024px+`) retains its `240px` left sidebar with a compact bottom **⚙ Settings** button next to Operator XP.
 
 ### Retired Based on User Feedback
 Several modules and overlays were removed because users reported they used them the least and considered them **"good to have" rather than practical** in daily execution:

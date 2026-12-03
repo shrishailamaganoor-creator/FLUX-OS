@@ -41,6 +41,7 @@ import {
   isMobileVoiceHudDisabled,
 } from "./components/VoiceHud";
 import { TaskCompletionTrends } from "./components/TaskCompletionTrends";
+import { MobileTabletNav } from "./components/MobileTabletNav";
 import fluxBus, { FLUX_EVENTS, FLUX_STATUSES, FLUX_STORAGE_KEYS, getTodayKey } from "./flux-bus.js";
 
 const NexoraContext = createContext(null);
@@ -306,7 +307,7 @@ const NexoraContext = createContext(null);
 
     // Architectural Empty State Component (Engineered Dot-Matrix + Calibration Track)
     const EmptyState = ({ code, title, subtitle, actionLabel, onAction }) => (
-      <div className="arch-panel arch-dot-matrix rounded-xl p-8 text-center relative overflow-hidden">
+      <div className="arch-panel arch-dot-matrix rounded-xl p-6 sm:p-8 min-h-[240px] lg:min-h-0 flex flex-col items-center justify-center text-center relative overflow-hidden">
         <Crosshair className="absolute top-2.5 left-2.5" />
         <Crosshair className="absolute top-2.5 right-2.5" />
         <Crosshair className="absolute bottom-2.5 left-2.5" />
@@ -1763,8 +1764,8 @@ const NexoraContext = createContext(null);
             </div>
 
             {/* Row 2: Top 3 Priorities / Submissions Slide (2-Slide Hub Switcher) + Habit Dot-Matrix Streak + Countdown Readout */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-5 arch-panel rounded-xl p-5 space-y-3.5 relative">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
+              <div className="md:col-span-2 lg:col-span-5 arch-panel rounded-xl p-5 space-y-3.5 relative">
                 <Crosshair className="absolute top-2.5 right-2.5" />
 
                 {/* Hub-Style 2-Slide Switcher Bar (Slide 1: Top 3 Priorities | Slide 2: Submissions Slide) */}
@@ -2013,12 +2014,12 @@ const NexoraContext = createContext(null);
                           ))}
                         </div>
                       )}
-                      <form onSubmit={addHabitProtocol} className="flex gap-1.5 pt-1">
+                      <form onSubmit={addHabitProtocol} className="flex flex-wrap sm:flex-nowrap gap-1.5 pt-1">
                         <input
                           value={newHabitName}
                           onChange={(e) => setNewHabitName(e.target.value)}
                           placeholder="Add habit protocol..."
-                          className="flex-1 arch-input rounded-md px-2.5 py-1 text-xs"
+                          className="flex-1 min-w-[120px] arch-input rounded-md px-2.5 py-1 text-xs"
                         />
                         <button type="submit" className="arch-btn-primary px-2.5 py-1 rounded-md text-[11px] font-mono">
                           + Add
@@ -2430,15 +2431,15 @@ const NexoraContext = createContext(null);
                   const pct = sub.total > 0 ? Math.round((sub.attended / sub.total) * 100) : 100;
                   const isSafe = pct >= (sub.targetPct || 75);
                   return (
-                    <div key={sub.id} className="arch-panel rounded-xl p-5 space-y-4">
+                    <div key={sub.id} className="arch-panel rounded-xl p-4 sm:p-5 space-y-4">
                       <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="font-mono text-[11px] uppercase" style={{ color: 'var(--ink-muted)' }}>
+                        <div className="min-w-0 flex-1">
+                          <span className="font-mono text-[11px] uppercase break-words" style={{ color: 'var(--ink-muted)' }}>
                             {sub.code} &bull; EXAM: {sub.examDate}
                           </span>
-                          <h3 className="text-base font-semibold heading-tight mt-0.5">{sub.name}</h3>
+                          <h3 className="text-base font-semibold heading-tight mt-0.5 break-words">{sub.name}</h3>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                           <span
                             className="font-mono text-xs font-semibold tabular-nums px-2 py-0.5 rounded border"
                             style={{
@@ -2652,21 +2653,21 @@ const NexoraContext = createContext(null);
             ) : viewMode === 'list' ? (
               <div className="arch-panel rounded-xl divide-y">
                 {data.tasks.map((t) => (
-                  <div key={t.id} className="p-3.5 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
+                  <div key={t.id} className="p-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <input
                         type="checkbox"
                         checked={t.completed}
                         onChange={() => toggleMissionComplete(t)}
-                        className="w-4 h-4 cursor-pointer"
+                        className="w-4 h-4 cursor-pointer shrink-0"
                       />
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className={`text-xs font-medium ${t.completed ? 'line-through opacity-50' : ''}`}>
+                          <span className={`text-xs font-medium break-words ${t.completed ? 'line-through opacity-50' : ''}`}>
                             {t.title}
                           </span>
                         </div>
-                        <div className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                        <div className="text-[11px] font-mono tabular-nums break-words" style={{ color: 'var(--ink-muted)' }}>
                           {t.category} &bull; Priority: {t.priority} &bull; Due: {t.dueDate}
                         </div>
                       </div>
@@ -2674,7 +2675,7 @@ const NexoraContext = createContext(null);
                     <button
                       type="button"
                       onClick={() => setData((prev) => ({ ...prev, tasks: prev.tasks.filter((x) => x.id !== t.id) }))}
-                      className="arch-btn-ghost px-2.5 py-1 rounded text-xs font-mono"
+                      className="arch-btn-ghost px-2.5 py-1 rounded text-xs font-mono shrink-0"
                     >
                       Delete
                     </button>
@@ -2689,19 +2690,19 @@ const NexoraContext = createContext(null);
                       {col}
                     </div>
                     {data.tasks.filter((t) => (idx === 0 ? !t.completed : t.completed)).map((t) => (
-                      <div key={t.id} className="p-3 rounded-lg border flex justify-between items-center" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                        <div>
+                      <div key={t.id} className="p-3 rounded-lg border flex justify-between items-center gap-2.5" style={{ backgroundColor: 'var(--bg-canvas)' }}>
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-medium">{t.title}</span>
+                            <span className="text-xs font-medium break-words">{t.title}</span>
                           </div>
-                          <div className="text-[10px] font-mono tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                          <div className="text-[10px] font-mono tabular-nums truncate" style={{ color: 'var(--ink-muted)' }}>
                             {t.category} &bull; {t.dueDate}
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => toggleMissionComplete(t)}
-                          className="arch-btn-ghost px-2.5 py-1 rounded font-mono text-[10px]"
+                          className="arch-btn-ghost px-2.5 py-1 rounded font-mono text-[10px] shrink-0"
                         >
                           {t.completed ? 'Reopen' : 'Complete'}
                         </button>
@@ -2798,7 +2799,7 @@ const NexoraContext = createContext(null);
                         </span>
                         <h3 className="text-base font-semibold mt-0.5">{sk.name}</h3>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="px-2.5 py-0.5 rounded border font-mono text-xs tabular-nums">
                           LVL {sk.level} / {sk.targetLevel}
                         </span>
@@ -3482,7 +3483,7 @@ const NexoraContext = createContext(null);
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
                     02 // INTERACTIVE WIREFRAME SKETCH PAD
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {[
                       { c: '#FAFAFA', label: 'White' },
                       { c: '#10B981', label: 'Neon' },
@@ -3548,7 +3549,7 @@ const NexoraContext = createContext(null);
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
                         <div className={mediaSrc ? 'md:col-span-7 space-y-2' : 'md:col-span-12 space-y-2'}>
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border" style={{ color: 'var(--ink-muted)' }}>
                                 {card.tag} &bull; {card.date}
                               </span>
@@ -3558,7 +3559,7 @@ const NexoraContext = createContext(null);
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <label className="arch-btn-ghost px-2.5 py-1 rounded text-[11px] font-mono cursor-pointer inline-flex items-center gap-1">
                                 <Icon name="upload" size={12} />
                                 <span>+ Attach File</span>
@@ -4503,7 +4504,7 @@ const NexoraContext = createContext(null);
                     {viewMode === 'month' ? (
                       <>
                         <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => setCursorDate(new Date(cursorDate.getFullYear(), cursorDate.getMonth() - 1, 1))}
@@ -5335,11 +5336,11 @@ const NexoraContext = createContext(null);
                         <input
                           value={page.title}
                           onChange={(e) => updatePageField(page.id, 'title', e.target.value)}
-                          className="bg-transparent text-xs font-semibold focus:outline-none flex-1 min-w-[120px]"
+                          className="bg-transparent text-xs font-semibold focus:outline-none flex-1 min-w-[90px]"
                         />
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                         <select
                           value={page.difficulty || 'Med'}
                           onChange={(e) => updatePageField(page.id, 'difficulty', e.target.value)}
@@ -5502,9 +5503,9 @@ const NexoraContext = createContext(null);
               )}
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-5 arch-panel rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
+              <div className="md:col-span-1 lg:col-span-5 arch-panel rounded-xl p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
                     02 // 1-3-7 REVISION CALENDAR
                   </span>
@@ -5527,7 +5528,7 @@ const NexoraContext = createContext(null);
                   </div>
                 </div>
 
-                <div className="grid grid-cols-7 gap-1 text-center font-mono text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>
+                <div className="grid grid-cols-7 gap-1 text-center font-mono text-[9px] sm:text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>
                   {['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'].map((d) => (
                     <div key={d}>{d}</div>
                   ))}
@@ -5536,7 +5537,7 @@ const NexoraContext = createContext(null);
                 <div className="grid grid-cols-7 gap-1">
                   {monthCells.map((cell, idx) => {
                     if (!cell) {
-                      return <div key={`empty-${idx}`} className="h-12 rounded border opacity-20" style={{ backgroundColor: 'var(--bg-canvas)' }} />;
+                      return <div key={`empty-${idx}`} className="h-10 sm:h-12 rounded border opacity-20" style={{ backgroundColor: 'var(--bg-canvas)' }} />;
                     }
                     const dayRevs = allReviewsFlat.filter((r) => r.date === cell.key);
                     const hasOverdue = dayRevs.some((r) => r.overdue);
@@ -5548,7 +5549,7 @@ const NexoraContext = createContext(null);
                         key={cell.key}
                         type="button"
                         onClick={() => setSelectedDateKey(cell.key)}
-                        className="h-12 p-1.5 rounded border text-left font-mono transition flex flex-col justify-between"
+                        className="h-10 sm:h-12 p-1 sm:p-1.5 rounded border text-left font-mono transition flex flex-col justify-between min-w-0"
                         style={{
                           backgroundColor: 'var(--bg-canvas)',
                           borderColor: isSelected
@@ -5603,7 +5604,7 @@ const NexoraContext = createContext(null);
                           }}
                         >
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span
                                 className="font-mono text-[10px] px-1.5 py-0.2 rounded border"
                                 style={{ color: r.overdue ? 'var(--status-warn)' : 'var(--ink-secondary)' }}
@@ -5645,7 +5646,7 @@ const NexoraContext = createContext(null);
                 </div>
               </div>
 
-              <div className="lg:col-span-7 arch-panel rounded-xl p-5 space-y-4">
+              <div className="md:col-span-1 lg:col-span-7 arch-panel rounded-xl p-4 sm:p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
                     03 // PROBLEM VAULT (UNLIMITED NESTED NOTEBOOK)
@@ -6378,14 +6379,14 @@ const NexoraContext = createContext(null);
                   )}
                 </div>
 
-                <form onSubmit={handleSaveCurrentToSlot} className="flex gap-2">
+                <form onSubmit={handleSaveCurrentToSlot} className="flex flex-col sm:flex-row gap-2">
                   <input
                     value={slotNameInput}
                     onChange={(e) => setSlotNameInput(e.target.value)}
                     placeholder="Save current app state as named JSON slot (e.g., Semester-1.json, Personal.json)..."
-                    className="flex-1 arch-input rounded-md px-3 py-1.5 text-xs"
+                    className="flex-1 min-w-0 arch-input rounded-md px-3 py-1.5 text-xs"
                   />
-                  <button type="submit" className="arch-btn-ghost px-3 py-1.5 rounded-md text-xs font-mono shrink-0">
+                  <button type="submit" className="arch-btn-ghost px-3 py-1.5 rounded-md text-xs font-mono sm:shrink-0">
                     + Save Current State as Slot
                   </button>
                 </form>
@@ -7632,7 +7633,7 @@ const NexoraContext = createContext(null);
                 ))}
               </div>
 
-              <div className="flex items-center gap-2 min-w-[130px] flex-1 sm:flex-initial max-w-[180px]">
+              <div className="flex items-center gap-2 w-full sm:w-auto sm:min-w-[130px] sm:max-w-[180px]">
                 <span className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>GAIN</span>
                 <input
                   type="range"
@@ -8015,7 +8016,7 @@ const NexoraContext = createContext(null);
 
                 {/* Calibrated 7-Day Vertical Gauge Matrix (Click any day to select target date) */}
                 <div
-                  className="grid grid-cols-7 gap-2 pt-3 pb-3 px-3 rounded-lg border arch-dot-matrix"
+                  className="grid grid-cols-7 gap-1 sm:gap-2 pt-3 pb-3 px-1.5 sm:px-3 rounded-lg border arch-dot-matrix"
                   style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
                 >
                   {weekDays.map((d) => {
@@ -8797,7 +8798,7 @@ const NexoraContext = createContext(null);
                       }}
                     >
                       <div className="flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-semibold">{area}</span>
                           {isLowest && (
                             <span className="font-mono text-[9px] px-1.5 py-0.2 rounded border uppercase" style={{ color: 'var(--status-warn)', borderColor: 'var(--status-warn)' }}>
@@ -9454,9 +9455,114 @@ const NexoraContext = createContext(null);
       return (
         <NexoraContext.Provider value={contextValue}>
           <div className="min-h-screen flex flex-col lg:flex-row">
-            {/* Architectural Sidebar (240px Fixed Collapsible Left Sidebar) */}
+            {/* Reusable Notion-Inspired Mobile & Tablet Navigation Shell (< 1024px only; desktop untouched) */}
+            <MobileTabletNav
+              navItems={navItems}
+              hiddenSidebarIds={hiddenSidebarIds}
+              activeTab={activeTab}
+              onSelectTab={setActiveTab}
+              onSelectTodaySubTab={setTodayHubTab}
+              profile={data.profile}
+              telemetry={telemetry}
+              isAudioPlaying={isAudioPlaying}
+              audioTrack={globalAudioPrefs.track || 'pink'}
+              onToggleAudio={toggleAudio}
+              onSelectAudioTrack={(track) => {
+                setData((prev) => ({
+                  ...prev,
+                  audioPrefs: { ...(prev.audioPrefs || EMPTY_STATE.audioPrefs), track }
+                }));
+                startAudio(track);
+                notify(`Focus Audio: ${track.toUpperCase()}`);
+              }}
+              onToggleTheme={(nextTheme) => {
+                setData((prev) => ({ ...prev, profile: { ...prev.profile, theme: nextTheme } }));
+              }}
+              onOpenProfileModal={() => setProfileModal(true)}
+              onOpenCommandPalette={() => setCmdOpen(true)}
+              onOpenResetModal={() => setConfirmResetModal(true)}
+              onShowAllModules={() => setHiddenSidebarIds([])}
+              searchQuery={searchQuery}
+              onChangeSearchQuery={setSearchQuery}
+              searchResults={searchResults}
+              onQuickCreateMission={(titleText, dueDateText) => {
+                const todayStr = getTodayKey();
+                const nt = {
+                  id: 't-' + Date.now(),
+                  title: titleText,
+                  category: 'Engineering',
+                  priority: 'High',
+                  status: 'Pending',
+                  dueDate: dueDateText || todayStr,
+                  createdAt: todayStr,
+                  completedAt: null,
+                  bounty: 0,
+                  completed: false,
+                  rewardClaimed: false
+                };
+                setData((prev) => ({ ...prev, tasks: [nt, ...prev.tasks] }));
+                notify(`Mission created: ${titleText}`);
+              }}
+              onQuickCreateCourse={(courseTitle, courseCode) => {
+                const todayStr = getTodayKey();
+                const nc = {
+                  id: 'sub-' + Date.now(),
+                  code: (courseCode || 'CS-101').toUpperCase(),
+                  name: courseTitle,
+                  attended: 0,
+                  total: 0,
+                  targetPct: 75,
+                  examDate: todayStr,
+                  topics: []
+                };
+                setData((prev) => ({ ...prev, subjects: [...prev.subjects, nc] }));
+                notify(`Course added: ${courseTitle}`);
+              }}
+              onQuickCreateRevisionTopic={(topicTitle) => {
+                const todayStr = getTodayKey();
+                const addDaysLocal = (baseKey, days) => {
+                  const [yy, mmNum, dd] = baseKey.split('-').map(Number);
+                  const d = new Date(yy, mmNum - 1, dd + days);
+                  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                };
+                const newTopic = {
+                  id: 'rev-' + Date.now(),
+                  title: topicTitle,
+                  createdAt: todayStr,
+                  reviews: [1, 3, 7].map((offset) => ({
+                    interval: offset,
+                    date: addDaysLocal(todayStr, offset),
+                    done: false
+                  }))
+                };
+                setData((prev) => ({ ...prev, revisionTopics: [newTopic, ...(prev.revisionTopics || [])] }));
+                notify(`1-3-7 Topic scheduled: ${topicTitle}`);
+              }}
+              onQuickCreateDayflowInbox={(inboxTitle) => {
+                const df = loadDayflowState();
+                const nextDf = {
+                  ...df,
+                  inbox: [{ id: 'dfi-' + Date.now(), title: inboxTitle, durationMin: 45, priority: 'High' }, ...(df.inbox || [])]
+                };
+                saveDayflowState(nextDf, true);
+                notify(`Added to Dayflow Inbox: ${inboxTitle}`);
+              }}
+              onQuickStartFocus={(mins) => {
+                setFocusMinutes(mins);
+                setSecondsLeft(mins * 60);
+                setTimerRunning(true);
+                setActiveTab('focus');
+                notify(`Started ${mins}m Focus Session`);
+              }}
+              renderIcon={(iconName, iconSize = 15) => <Icon name={iconName} size={iconSize} />}
+              getTodayKey={getTodayKey}
+              onPlayClick={(pitch, dur) => playTactileClick(data.profile.soundEnabled, pitch, dur)}
+              onNotify={notify}
+            />
+
+            {/* Architectural Sidebar (Desktop Only: 240px Fixed Collapsible Left Sidebar) */}
             <aside
-              className={`border-b lg:border-b-0 lg:border-r lg:min-h-screen shrink-0 flex flex-col justify-between transition-all duration-200 ${
+              className={`hidden lg:flex border-r lg:min-h-screen shrink-0 flex-col justify-between transition-all duration-200 ${
                 sidebarCollapsed ? 'lg:w-16' : 'lg:w-[240px]'
               }`}
               style={{
@@ -9553,7 +9659,7 @@ const NexoraContext = createContext(null);
 
                 <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible pb-1 lg:pb-0">
                   {navItems
-                    .filter((item) => !hiddenSidebarIds.includes(item.id))
+                    .filter((item) => item.id !== 'settings' && !hiddenSidebarIds.includes(item.id))
                     .map((item, index) => {
                       const isActive = activeTab === item.id;
                       return (
@@ -9623,11 +9729,30 @@ const NexoraContext = createContext(null);
                 </button>
               </div>
 
-              {!sidebarCollapsed && (
+              {!sidebarCollapsed ? (
                 <div className="hidden lg:block p-3.5 border-t space-y-2" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                  <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
-                    <span style={{ color: 'var(--ink-muted)' }}>OPERATOR LVL {telemetry.level}</span>
-                    <span style={{ color: 'var(--ink-primary)' }}>{telemetry.xpProgress}%</span>
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                    <span className="truncate" style={{ color: 'var(--ink-muted)' }}>
+                      {data.profile.name || 'Operator'} &bull; LVL {telemetry.level}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span style={{ color: 'var(--ink-primary)' }}>{telemetry.xpProgress}%</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTactileClick(data.profile.soundEnabled, 680, 10);
+                          setActiveTab('settings');
+                        }}
+                        aria-label="System Core & Settings"
+                        title="System Core & Settings"
+                        data-testid="desktop-compact-settings-btn"
+                        className={`p-1 rounded-md border transition cursor-pointer ${
+                          activeTab === 'settings' ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
+                        }`}
+                      >
+                        <Icon name="settings" size={13} />
+                      </button>
+                    </div>
                   </div>
                   <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
                     <div
@@ -9639,12 +9764,30 @@ const NexoraContext = createContext(null);
                     />
                   </div>
                 </div>
+              ) : (
+                <div className="hidden lg:flex justify-center p-3 border-t" style={{ backgroundColor: 'var(--bg-canvas)' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTactileClick(data.profile.soundEnabled, 680, 10);
+                      setActiveTab('settings');
+                    }}
+                    aria-label="System Core & Settings"
+                    title="System Core & Settings"
+                    data-testid="desktop-compact-settings-btn"
+                    className={`p-1.5 rounded-md border transition cursor-pointer ${
+                      activeTab === 'settings' ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
+                    }`}
+                  >
+                    <Icon name="settings" size={14} />
+                  </button>
+                </div>
               )}
             </aside>
 
             {/* Main Content Shell */}
-            <div className="flex-1 flex flex-col min-w-0 lg:min-h-screen">
-              <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+            <div className="flex-1 flex flex-col min-w-0 min-h-screen pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pt-0 pb-20 lg:pb-0">
+              <main className="flex-1 min-w-0 p-3 sm:p-5 md:p-6 lg:p-8 max-w-7xl mx-auto w-full">
                 {renderActiveView()}
               </main>
               <footer
@@ -9715,7 +9858,7 @@ const NexoraContext = createContext(null);
                       )}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-1.5 max-h-64 overflow-y-auto">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-64 overflow-y-auto">
                       {navItems.map((item) => (
                         <button
                           key={item.id}

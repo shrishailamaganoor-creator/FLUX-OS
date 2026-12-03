@@ -2408,7 +2408,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                   <label className="block font-mono text-[10px] uppercase mb-1.5" style={{ color: 'var(--ink-muted)' }}>
                     REPEAT DAYS (WEEKLY TIMETABLE)
                   </label>
-                  <div className="grid grid-cols-7 gap-1.5">
+                  <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
                     {WEEKDAY_BUTTONS.map((w) => {
                       const active = formRepeatDays.includes(w.iso);
                       return (
@@ -2420,7 +2420,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                               prev.includes(w.iso) ? prev.filter((d) => d !== w.iso) : [...prev, w.iso]
                             )
                           }
-                          className={`py-2 rounded-md font-mono text-xs border transition ${
+                          className={`py-2 rounded-md font-mono text-[11px] sm:text-xs border transition ${
                             active ? 'arch-btn-primary' : 'arch-btn-ghost'
                           }`}
                         >
