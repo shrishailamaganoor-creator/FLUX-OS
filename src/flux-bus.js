@@ -92,6 +92,21 @@ function createId(prefix = 'flux') {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function isPlainObject(value) {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function pickLatestIso(a, b) {
+  if (!a) return b || null;
+  if (!b) return a || null;
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  if (Number.isFinite(ta) && Number.isFinite(tb)) {
+    return tb > ta ? b : a;
+  }
+  return b > a ? b : a;
+}
+
 /**
  * Create a safe storage adapter wrapping `localStorage` with an in-memory fallback.
  * @param {Storage|null} [customStorage]
@@ -850,6 +865,320 @@ export class FluxEventBus {
       habits: this.getHabitCheckins(),
       status: this.getStatus(),
     };
+  }
+
+  /**
+   * Import (merge or replace) a FLUX-OS bus snapshot, persist all slices, and emit update events.
+   * Validates `snapshot` safely so partial or malformed slices never corrupt storage.
+   *
+   * @param {Partial<ReturnType<FluxEventBus['getSnapshot']>>} snapshot
+   * @param {'merge'|'replace'} [mode='merge']
+   * @returns {ReturnType<FluxEventBus['getSnapshot']>}
+   */
+  importSnapshot(snapshot, mode = 'merge') {
+    if (!isPlainObject(snapshot)) {
+      return this.getSnapshot();
+    }
+
+    const activeMode = mode === 'replace' ? 'replace' : 'merge';
+    const todayKey = getTodayKey();
+
+    // 1. Deep-Work Quota
+    const curQuota = this.getDeepWorkQuota();
+    const hasIncQuota = isPlainObject(snapshot.quota);
+    let nextQuota = curQuota;
+    if (hasIncQuota) {
+      const q = snapshot.quota;
+      const qDate = typeof q.date === 'string' && q.date ? q.date : todayKey;
+      const qSameDay = qDate === todayKey;
+      const incCompletedMin = qSameDay ? Math.max(0, Math.round(Number(q.completedMinutes) || 0)) : 0;
+      const incSessions = qSameDay ? Math.max(0, Math.round(Number(q.sessionsCompleted) || 0)) : 0;
+      const incGoal = Math.max(1, Math.round(Number(q.dailyGoalMinutes) || DEFAULT_DAILY_QUOTA_MINUTES));
+      const incTotalMin = Math.max(incCompletedMin, Math.round(Number(q.totalMinutesAllTime) || 0));
+      const incTotalSess = Math.max(incSessions, Math.round(Number(q.totalSessionsAllTime) || 0));
+      const incLastAt = typeof q.lastSessionAt === 'string' && q.lastSessionAt ? q.lastSessionAt : null;
+
+      if (activeMode === 'replace') {
+        nextQuota = {
+          date: todayKey,
+          completedMinutes: incCompletedMin,
+          sessionsCompleted: incSessions,
+          dailyGoalMinutes: incGoal,
+          totalMinutesAllTime: incTotalMin,
+          totalSessionsAllTime: incTotalSess,
+          lastSessionAt: incLastAt,
+        };
+      } else {
+        nextQuota = {
+          date: todayKey,
+          completedMinutes: Math.max(curQuota.completedMinutes, incCompletedMin),
+          sessionsCompleted: Math.max(curQuota.sessionsCompleted, incSessions),
+          dailyGoalMinutes: Number(q.dailyGoalMinutes) > 0 ? incGoal : curQuota.dailyGoalMinutes,
+          totalMinutesAllTime: Math.max(curQuota.totalMinutesAllTime, incTotalMin),
+          totalSessionsAllTime: Math.max(curQuota.totalSessionsAllTime, incTotalSess),
+          lastSessionAt: pickLatestIso(curQuota.lastSessionAt, incLastAt),
+        };
+      }
+    } else if (activeMode === 'replace') {
+      nextQuota = {
+        date: todayKey,
+        completedMinutes: 0,
+        sessionsCompleted: 0,
+        dailyGoalMinutes: DEFAULT_DAILY_QUOTA_MINUTES,
+        totalMinutesAllTime: 0,
+        totalSessionsAllTime: 0,
+        lastSessionAt: null,
+      };
+    }
+    this._writeJSON(FLUX_STORAGE_KEYS.DEEP_WORK_QUOTA, nextQuota);
+    this.emit(FLUX_EVENTS.DEEP_WORK_UPDATED, nextQuota);
+
+    // 2. Telemetry Streaks
+    const curStreak = this.getTelemetryStreaks();
+    const hasIncStreak = isPlainObject(snapshot.streak);
+    let nextStreak = curStreak;
+    if (hasIncStreak) {
+      const s = snapshot.streak;
+      const incDates = Array.isArray(s.activeDates)
+        ? s.activeDates.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+        : [];
+      const incCurrent = Math.max(0, Math.round(Number(s.currentStreak) || 0));
+      const incLongest = Math.max(incCurrent, Math.round(Number(s.longestStreak) || 0));
+      const incLastActive =
+        typeof s.lastActiveDate === 'string' && s.lastActiveDate
+          ? s.lastActiveDate
+          : incDates[incDates.length - 1] || null;
+
+      if (activeMode === 'replace') {
+        const activeDates = Array.from(new Set(incDates)).sort().slice(-MAX_STREAK_HISTORY_DAYS);
+        nextStreak = {
+          currentStreak: incCurrent,
+          longestStreak: incLongest,
+          lastActiveDate: incLastActive,
+          activeDates,
+        };
+      } else {
+        const activeDates = Array.from(new Set([...curStreak.activeDates, ...incDates]))
+          .sort()
+          .slice(-MAX_STREAK_HISTORY_DAYS);
+        const lastActiveDate =
+          [curStreak.lastActiveDate, incLastActive, activeDates[activeDates.length - 1] || null]
+            .filter(Boolean)
+            .sort()
+            .pop() || null;
+        const currentStreak = Math.max(curStreak.currentStreak, incCurrent);
+        nextStreak = {
+          currentStreak,
+          longestStreak: Math.max(curStreak.longestStreak, incLongest, currentStreak),
+          lastActiveDate,
+          activeDates,
+        };
+      }
+    } else if (activeMode === 'replace') {
+      nextStreak = {
+        currentStreak: 0,
+        longestStreak: 0,
+        lastActiveDate: null,
+        activeDates: [],
+      };
+    }
+    this._writeJSON(FLUX_STORAGE_KEYS.TELEMETRY_STREAKS, nextStreak);
+    this.emit(FLUX_EVENTS.STREAK_UPDATED, nextStreak);
+
+    // 3. Home Stream
+    const curStream = this.getHomeStream();
+    const hasIncStream = Array.isArray(snapshot.homeStream);
+    const sanitizeCard = (card, idx) => ({
+      ...card,
+      id: typeof card.id === 'string' && card.id ? card.id : createId(`ms_${idx}`),
+      type: typeof card.type === 'string' && card.type ? card.type : 'milestone',
+      title: typeof card.title === 'string' && card.title ? card.title : 'Milestone Recorded',
+      subtitle: typeof card.subtitle === 'string' ? card.subtitle : '',
+      timestamp: typeof card.timestamp === 'string' && card.timestamp ? card.timestamp : new Date().toISOString(),
+      date: typeof card.date === 'string' && card.date ? card.date : todayKey,
+    });
+
+    let nextStream = curStream;
+    if (activeMode === 'replace') {
+      nextStream = hasIncStream
+        ? snapshot.homeStream.filter(isPlainObject).map(sanitizeCard).slice(0, MAX_HOME_STREAM_ITEMS)
+        : [];
+    } else if (hasIncStream) {
+      const seenCards = new Set();
+      const combined = [];
+      for (const rawCard of [...snapshot.homeStream.filter(isPlainObject).map(sanitizeCard), ...curStream]) {
+        const cardKey = rawCard.id || `${rawCard.type}::${rawCard.title}::${rawCard.timestamp}`;
+        if (!seenCards.has(cardKey)) {
+          seenCards.add(cardKey);
+          combined.push(rawCard);
+        }
+      }
+      combined.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+      nextStream = combined.slice(0, MAX_HOME_STREAM_ITEMS);
+    }
+    this._writeJSON(FLUX_STORAGE_KEYS.HOME_STREAM, nextStream);
+    this.emit(FLUX_EVENTS.HOME_STREAM_UPDATED, { card: nextStream[0] || null, stream: nextStream });
+
+    // 4. Roadmaps / Trajectory Progress
+    const sanitizeRoadmap = (rmId, entry) => {
+      const id = typeof entry.id === 'string' && entry.id ? entry.id : rmId;
+      const completedTaskIds = Array.isArray(entry.completedTaskIds)
+        ? Array.from(new Set(entry.completedTaskIds.filter((x) => typeof x === 'string' && x)))
+        : [];
+      const completedTasks = Math.max(0, Math.round(Number(entry.completedTasks) || 0), completedTaskIds.length);
+      const totalTasks = Math.max(1, Math.round(Number(entry.totalTasks) || 1), completedTasks);
+      return {
+        id,
+        title: typeof entry.title === 'string' && entry.title ? entry.title : id,
+        completedTasks,
+        totalTasks,
+        percentage: Math.min(100, Math.round((completedTasks / totalTasks) * 100)),
+        completedTaskIds,
+        lastUpdatedAt: typeof entry.lastUpdatedAt === 'string' && entry.lastUpdatedAt ? entry.lastUpdatedAt : null,
+      };
+    };
+
+    const curRoadmaps = /** @type {Record<string, RoadmapEntry>} */ ({ ...this.getRoadmapProgress() });
+    const hasIncRoadmaps = isPlainObject(snapshot.roadmaps);
+    /** @type {Record<string, RoadmapEntry>} */
+    let nextRoadmaps = activeMode === 'replace' ? {} : { ...curRoadmaps };
+    if (hasIncRoadmaps) {
+      for (const [rmId, rawEntry] of Object.entries(snapshot.roadmaps)) {
+        if (!isPlainObject(rawEntry)) continue;
+        const incEntry = sanitizeRoadmap(rmId, rawEntry);
+        const existingEntry = nextRoadmaps[rmId];
+        if (!existingEntry || activeMode === 'replace') {
+          nextRoadmaps[rmId] = incEntry;
+        } else {
+          const mergedTaskIds = Array.from(
+            new Set([...(existingEntry.completedTaskIds || []), ...(incEntry.completedTaskIds || [])])
+          );
+          const completedTasks = Math.max(
+            Number(existingEntry.completedTasks) || 0,
+            incEntry.completedTasks,
+            mergedTaskIds.length
+          );
+          const totalTasks = Math.max(1, Number(existingEntry.totalTasks) || 1, incEntry.totalTasks, completedTasks);
+          nextRoadmaps[rmId] = {
+            id: existingEntry.id || incEntry.id,
+            title: incEntry.title || existingEntry.title,
+            completedTasks,
+            totalTasks,
+            percentage: Math.min(100, Math.round((completedTasks / totalTasks) * 100)),
+            completedTaskIds: mergedTaskIds,
+            lastUpdatedAt: pickLatestIso(existingEntry.lastUpdatedAt, incEntry.lastUpdatedAt),
+          };
+        }
+      }
+    }
+    this._writeJSON(FLUX_STORAGE_KEYS.ROADMAP_PROGRESS, nextRoadmaps);
+    const firstRoadmapId = Object.keys(nextRoadmaps)[0] || null;
+    this.emit(FLUX_EVENTS.ROADMAP_UPDATED, {
+      roadmapId: firstRoadmapId,
+      roadmap: firstRoadmapId ? nextRoadmaps[firstRoadmapId] : null,
+      allRoadmaps: nextRoadmaps,
+    });
+
+    // 5. Habit Check-ins
+    const sanitizeHabit = (hId, entry) => {
+      /** @type {Record<string, boolean>} */
+      const logs = {};
+      if (isPlainObject(entry.logs)) {
+        for (const [dateKey, val] of Object.entries(entry.logs)) {
+          if (val) logs[dateKey] = true;
+        }
+      }
+      const lastCheckedInDate =
+        typeof entry.lastCheckedInDate === 'string' && entry.lastCheckedInDate ? entry.lastCheckedInDate : null;
+      const lastCheckedIn = typeof entry.lastCheckedIn === 'string' && entry.lastCheckedIn ? entry.lastCheckedIn : null;
+      const countToday = lastCheckedInDate === todayKey ? Math.max(0, Math.round(Number(entry.countToday) || 0)) : 0;
+      return {
+        id: typeof entry.id === 'string' && entry.id ? entry.id : hId,
+        name: typeof entry.name === 'string' && entry.name ? entry.name : hId,
+        logs,
+        countToday,
+        lastCheckedInDate,
+        lastCheckedIn,
+      };
+    };
+
+    const curHabits = { ...this.getHabitCheckins() };
+    const hasIncHabits = isPlainObject(snapshot.habits);
+    /** @type {Record<string, HabitCheckinEntry>} */
+    let nextHabits = activeMode === 'replace' ? {} : { ...curHabits };
+    if (hasIncHabits) {
+      for (const [hId, rawEntry] of Object.entries(snapshot.habits)) {
+        if (!isPlainObject(rawEntry)) continue;
+        const incHabit = sanitizeHabit(hId, rawEntry);
+        const existingHabit = nextHabits[hId];
+        if (!existingHabit || activeMode === 'replace') {
+          nextHabits[hId] = incHabit;
+        } else {
+          const mergedLogs = { ...(existingHabit.logs || {}), ...(incHabit.logs || {}) };
+          const lastCheckedInDate =
+            [existingHabit.lastCheckedInDate, incHabit.lastCheckedInDate].filter(Boolean).sort().pop() || null;
+          const existingCountToday =
+            existingHabit.lastCheckedInDate === todayKey ? Math.max(0, Number(existingHabit.countToday) || 0) : 0;
+          const incCountToday =
+            incHabit.lastCheckedInDate === todayKey ? Math.max(0, Number(incHabit.countToday) || 0) : 0;
+          nextHabits[hId] = {
+            id: existingHabit.id || incHabit.id,
+            name: incHabit.name || existingHabit.name,
+            logs: mergedLogs,
+            countToday: lastCheckedInDate === todayKey ? Math.max(existingCountToday, incCountToday) : 0,
+            lastCheckedInDate,
+            lastCheckedIn: pickLatestIso(existingHabit.lastCheckedIn, incHabit.lastCheckedIn),
+          };
+        }
+      }
+    }
+    this._writeJSON(FLUX_STORAGE_KEYS.HABIT_CHECKINS, nextHabits);
+    const firstHabitId = Object.keys(nextHabits)[0] || null;
+    this.emit(FLUX_EVENTS.HABIT_CHECKED_IN, {
+      habitId: firstHabitId,
+      habit: firstHabitId ? nextHabits[firstHabitId] : null,
+      date: todayKey,
+      allHabits: nextHabits,
+    });
+
+    // 6. User Status
+    const curStatus = this.getStatus();
+    const rawStatus = snapshot.status;
+    const validIncStatus =
+      isPlainObject(rawStatus) && VALID_STATUS_SET.has(rawStatus.status)
+        ? {
+            status: rawStatus.status,
+            updatedAt: typeof rawStatus.updatedAt === 'string' ? rawStatus.updatedAt : null,
+            date: typeof rawStatus.date === 'string' ? rawStatus.date : null,
+            note: typeof rawStatus.note === 'string' ? rawStatus.note : '',
+            source: typeof rawStatus.source === 'string' && rawStatus.source ? rawStatus.source : 'import',
+          }
+        : null;
+
+    let nextStatus = curStatus;
+    if (activeMode === 'replace') {
+      nextStatus = validIncStatus || {
+        status: FLUX_STATUSES.STEADY,
+        updatedAt: null,
+        date: null,
+        note: '',
+        source: 'default',
+      };
+    } else if (validIncStatus) {
+      if (!curStatus.updatedAt && curStatus.source === 'default') {
+        nextStatus = validIncStatus;
+      } else if (
+        validIncStatus.updatedAt &&
+        pickLatestIso(curStatus.updatedAt, validIncStatus.updatedAt) === validIncStatus.updatedAt &&
+        validIncStatus.updatedAt !== curStatus.updatedAt
+      ) {
+        nextStatus = validIncStatus;
+      }
+    }
+    this._writeJSON(FLUX_STORAGE_KEYS.USER_STATUS, nextStatus);
+    this.emit(FLUX_EVENTS.STATUS_CHANGED, nextStatus);
+
+    return this.getSnapshot();
   }
 
   /**

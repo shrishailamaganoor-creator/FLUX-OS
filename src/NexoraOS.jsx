@@ -384,7 +384,7 @@ const NexoraContext = createContext(null);
           { id: 'focus', code: 'P2', label: 'FOCUS', x: 181, y: 54, w: 92, h: 54 },
           { id: 'missions', code: 'P3', label: 'MISSIONS', x: 287, y: 54, w: 92, h: 54 },
           { id: 'skills', code: 'P4', label: 'SKILLS', x: 393, y: 54, w: 92, h: 54 },
-          { id: 'projects', code: 'P5', label: 'PROJECTS', x: 499, y: 54, w: 92, h: 54 },
+          { id: 'study-vault', code: 'P5', label: 'VAULT', x: 499, y: 54, w: 92, h: 54 },
           { id: 'dashboard', code: 'P6', label: 'TODAY', x: 605, y: 54, w: 92, h: 54 }
         ]
       });
@@ -1164,7 +1164,7 @@ const NexoraContext = createContext(null);
       );
     };
 
-    // Execution Hub Sub-View Switcher Bar (Shared across Missions, Projects, Academy & Study Vault)
+    // Execution Hub Sub-View Switcher Bar (Shared across Missions, Academy Matrix & Study Vault)
     const ExecutionHubSubNav = ({ current, onSelect }) => (
       <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border" style={{ backgroundColor: 'var(--bg-surface)' }}>
         <span className="font-mono text-[10px] uppercase tracking-wider px-2" style={{ color: 'var(--ink-muted)' }}>
@@ -1172,33 +1172,8 @@ const NexoraContext = createContext(null);
         </span>
         {[
           { id: 'missions', label: 'Missions', icon: 'missions' },
-          { id: 'projects', label: 'Project Lab', icon: 'projects' },
-          { id: 'academy', label: 'Academy & Vault', icon: 'academy' }
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => onSelect(tab.id)}
-            className={`px-3 py-1 rounded-md text-xs font-mono inline-flex items-center gap-1.5 transition ${
-              current === tab.id ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
-            }`}
-          >
-            <Icon name={tab.icon} size={13} />
-            <span>{tab.label}</span>
-          </button>
-        ))}
-      </div>
-    );
-
-    // Bio-State Hub Sub-View Switcher Bar (Shared across Bio-State & NSDR Lab and Life Wheel & Weeks)
-    const BioStateHubSubNav = ({ current, onSelect }) => (
-      <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border" style={{ backgroundColor: 'var(--bg-surface)' }}>
-        <span className="font-mono text-[10px] uppercase tracking-wider px-2" style={{ color: 'var(--ink-muted)' }}>
-          BIO-STATE HUB:
-        </span>
-        {[
-          { id: 'pulse', label: 'Pulse (Telemetry & Bio-State)', icon: 'clock' },
-          { id: 'life-audit', label: 'Life Wheel & Life in Weeks', icon: 'habits' }
+          { id: 'academy', label: 'Academy Matrix', icon: 'academy' },
+          { id: 'study-vault', label: 'Study Vault', icon: 'memory' }
         ].map((tab) => (
           <button
             key={tab.id}
@@ -1441,6 +1416,7 @@ const NexoraContext = createContext(null);
         const [todayCardSlide, setTodayCardSlide] = useState('top3'); // 'top3' | 'submissions'
         const [homeStream, setHomeStream] = useState(() => fluxBus.getHomeStream(10));
         const [busHabits, setBusHabits] = useState(() => fluxBus.getHabitCheckins());
+        const [busQuota, setBusQuota] = useState(() => fluxBus.getDeepWorkQuota());
 
         useEffect(() => {
           const refreshDf = () => setDfState(loadDayflowState());
@@ -1455,16 +1431,20 @@ const NexoraContext = createContext(null);
         useEffect(() => {
           const refreshStream = () => setHomeStream(fluxBus.getHomeStream(10));
           const refreshHabits = () => setBusHabits(fluxBus.getHabitCheckins());
+          const refreshQuota = () => setBusQuota(fluxBus.getDeepWorkQuota());
           const refreshAll = () => {
             refreshStream();
             refreshHabits();
+            refreshQuota();
           };
           const offStream = fluxBus.on(FLUX_EVENTS.HOME_STREAM_UPDATED, refreshStream);
           const offHabit = fluxBus.on(FLUX_EVENTS.HABIT_CHECKED_IN, refreshHabits);
+          const offQuota = fluxBus.on(FLUX_EVENTS.DEEP_WORK_UPDATED, refreshQuota);
           const offReset = fluxBus.on(FLUX_EVENTS.STATE_RESET, refreshAll);
           return () => {
             offStream();
             offHabit();
+            offQuota();
             offReset();
           };
         }, []);
@@ -1629,14 +1609,6 @@ const NexoraContext = createContext(null);
                 </div>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('pulse')}
-                  className="arch-btn-ghost px-3 py-2 rounded-lg text-xs font-mono inline-flex items-center gap-1.5"
-                >
-                  <span>Pulse Telemetry</span>
-                  <span>&rarr;</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => setProfileModal(true)}
                   className="arch-btn-ghost px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2"
                 >
@@ -1653,6 +1625,92 @@ const NexoraContext = createContext(null);
 
             {/* 1-Tap 3-State Status Selector ("Sharp" | "Steady" | "Drained") */}
             <FluxStatusBar source="home" />
+
+            {/* Improvised 4-Column Calibrated KPI Strip */}
+            {(() => {
+              const revTopics = data.revisionTopics || [];
+              const vaultPagesCount = (data.problemPages || []).length;
+              let revDue = 0;
+              let revDone = 0;
+              let revTotal = 0;
+              revTopics.forEach((t) => {
+                (t.reviews || []).forEach((r) => {
+                  revTotal++;
+                  if (r.done) revDone++;
+                  else if (r.date <= todayKey) revDue++;
+                });
+              });
+              const revPct = revTotal > 0 ? Math.round((revDone / revTotal) * 100) : vaultPagesCount > 0 ? 100 : 0;
+              const missionsTotal = telemetry.pendingMissions + telemetry.completedMissions;
+              const missionsPct = missionsTotal > 0 ? Math.round((telemetry.completedMissions / missionsTotal) * 100) : 0;
+              const sessionMins = (data.focusSessions || []).reduce((acc, s) => acc + (Number(s.minutes) || 0), 0);
+              const totalDeepWorkMins = Math.max(sessionMins, Number(busQuota?.completedMinutes) || 0);
+              const kpis = [
+                {
+                  label: 'ATTENDANCE AGGREGATE',
+                  value: `${telemetry.avgAttendance}%`,
+                  sub: `${telemetry.totalAttended} / ${telemetry.totalClasses} sessions logged`,
+                  pct: telemetry.avgAttendance,
+                  target: 'academy'
+                },
+                {
+                  label: 'STUDY VAULT & 1-3-7',
+                  value: `${revDue} DUE`,
+                  sub: `${revTopics.length} topics • ${vaultPagesCount} vault pages`,
+                  pct: revPct,
+                  target: 'study-vault'
+                },
+                {
+                  label: 'ACTIVE MISSIONS',
+                  value: `${telemetry.pendingMissions}`,
+                  sub: `${telemetry.completedMissions} completed total`,
+                  pct: missionsPct,
+                  target: 'missions'
+                },
+                {
+                  label: 'DEEP WORK LOGGED',
+                  value: `${totalDeepWorkMins}m`,
+                  sub: `LVL ${telemetry.level} • ${Number(data.profile.xp) || 0} / ${telemetry.nextThreshold} XP`,
+                  pct: telemetry.xpProgress,
+                  target: 'focus'
+                }
+              ];
+              return (
+                <div
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border rounded-xl overflow-hidden"
+                  style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }}
+                  data-testid="dashboard-kpi-strip"
+                >
+                  {kpis.map((kpi, idx) => (
+                    <button
+                      key={kpi.label}
+                      type="button"
+                      onClick={() => setActiveTab(kpi.target)}
+                      className={`text-left p-4 space-y-2 transition-colors hover:bg-white/[0.02] cursor-pointer min-w-0 ${
+                        idx < kpis.length - 1 ? 'border-b lg:border-b-0 lg:border-r' : ''
+                      } ${idx % 2 === 0 ? 'sm:border-r' : ''}`}
+                      style={{ borderColor: 'var(--border-hairline)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.14em] truncate" style={{ color: 'var(--ink-muted)' }}>
+                          {kpi.label}
+                        </span>
+                        <span className="font-mono text-xs leading-none shrink-0" style={{ color: 'var(--ink-muted)' }}>+</span>
+                      </div>
+                      <div className="font-mono text-2xl font-semibold tracking-tight tabular-nums" style={{ color: 'var(--ink-primary)' }}>
+                        {kpi.value}
+                      </div>
+                      <div className="font-mono text-[11px] truncate" style={{ color: 'var(--ink-secondary)' }}>
+                        {kpi.sub}
+                      </div>
+                      <div className="pt-1">
+                        <SegmentedTelemetryBar pct={kpi.pct} segments={10} />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
 
             {/* Live Home Stream Milestone Feed (FluxEventBus Auto-Sync) */}
             <div className="arch-panel rounded-xl p-4 space-y-3" data-testid="home-stream-feed">
@@ -2249,6 +2307,8 @@ const NexoraContext = createContext(null);
                       Open Focus &amp; Blockit &rarr;
                     </button>
                   </div>
+
+                  <CompactFocusAudioConsole compact />
                 </div>
               </div>
             </div>
@@ -2258,9 +2318,9 @@ const NexoraContext = createContext(null);
         );
       };
 
-      // VIEW 2: ACADEMY & STUDY VAULT (B.Tech Courses, Attendance Steppers, 1-3-7 Spaced Repetition & Problem Vault)
+      // VIEW 2: ACADEMY (B.Tech Courses, Attendance Steppers, Syllabus Tracker)
       const AcademyView = () => {
-        const { academySubTab, setAcademySubTab, data, notify, setActiveTab, setData } = useContext(NexoraContext);
+        const { data, notify, setActiveTab, setData } = useContext(NexoraContext);
         const [code, setCode] = useState('');
         const [name, setName] = useState('');
         const [targetPct, setTargetPct] = useState('75');
@@ -2319,41 +2379,12 @@ const NexoraContext = createContext(null);
         return (
           <div className="space-y-6">
             <ExecutionHubSubNav current="academy" onSelect={setActiveTab} />
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                  02 // B.TECH ACADEMIC TELEMETRY &amp; STUDY VAULT
-                </div>
-                <h1 className="text-2xl font-semibold heading-tight mt-1">
-                  {academySubTab === 'vault' ? 'Study Vault & 1-3-7 Revision Matrix' : 'Course & Attendance Matrix'}
-                </h1>
+            <div>
+              <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
+                02 // B.TECH ACADEMIC TELEMETRY
               </div>
-              <div
-                className="flex flex-wrap items-center gap-1.5 p-1 rounded-lg border"
-                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
-              >
-                {[
-                  { id: 'matrix', label: `Course Matrix (${data.subjects.length})` },
-                  { id: 'vault', label: `Study Vault (${(data.revisionTopics || []).length})` }
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setAcademySubTab(tab.id)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-mono transition ${
-                      academySubTab === tab.id ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+              <h1 className="text-2xl font-semibold heading-tight mt-1">Course &amp; Attendance Matrix</h1>
             </div>
-
-            {academySubTab === 'vault' ? (
-              <StudyVaultPanel />
-            ) : (
-              <>
 
             <form onSubmit={addSubject} className="arch-panel rounded-xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
               <input
@@ -2507,8 +2538,6 @@ const NexoraContext = createContext(null);
                   );
                 })}
               </div>
-            )}
-              </>
             )}
           </div>
         );
@@ -2840,122 +2869,6 @@ const NexoraContext = createContext(null);
                           Add
                         </button>
                       </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      };
-
-      // VIEW 6: PROJECT LAB (Engineering Portfolio)
-      const ProjectsView = () => {
-        const { awardXP, data, focusLabel, focusMinutes, mediaMap, notify, secondsLeft, setActiveTab, setConfirmResetModal, setData, setFocusLabel, setFocusMinutes, setMediaMap, setProfileModal, setSecondsLeft, setTimerRunning, telemetry, timerRunning } = useContext(NexoraContext);
-        const [pName, setPName] = useState('');
-        const [pDesc, setPDesc] = useState('');
-        const [pTech, setPTech] = useState('');
-        const [pDeadline, setPDeadline] = useState(new Date().toISOString().split('T')[0]);
-
-        const addProject = (e) => {
-          e.preventDefault();
-          if (!pName.trim()) return;
-          const np = {
-            id: 'pr-' + Date.now(),
-            name: pName.trim(),
-            status: 'In Progress',
-            tech: pTech.split(',').map((s) => s.trim()).filter(Boolean),
-            progress: 0,
-            deadline: pDeadline,
-            description: pDesc.trim() || 'Engineering build specification.'
-          };
-          setData((prev) => ({ ...prev, projects: [np, ...prev.projects] }));
-          setPName('');
-          setPDesc('');
-          setPTech('');
-          notify('Project initialized in Lab');
-        };
-
-        return (
-          <div className="space-y-6">
-            <ExecutionHubSubNav current="projects" onSelect={setActiveTab} />
-
-            <div>
-              <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                06 // BUILD PIPELINE
-              </div>
-              <h1 className="text-2xl font-semibold heading-tight mt-1">Project Lab & Portfolio</h1>
-            </div>
-
-            <form onSubmit={addProject} className="arch-panel p-4 rounded-xl grid grid-cols-1 md:grid-cols-12 gap-2.5">
-              <input value={pName} onChange={(e) => setPName(e.target.value)} placeholder="Project Name" className="md:col-span-3 arch-input rounded-md px-3 py-2 text-xs" />
-              <input value={pTech} onChange={(e) => setPTech(e.target.value)} placeholder="Stack (comma-separated)" className="md:col-span-3 arch-input rounded-md px-3 py-2 text-xs font-mono" />
-              <input value={pDesc} onChange={(e) => setPDesc(e.target.value)} placeholder="Architecture summary" className="md:col-span-4 arch-input rounded-md px-3 py-2 text-xs" />
-              <button type="submit" className="md:col-span-2 arch-btn-primary rounded-md py-2 text-xs font-medium">
-                + Launch Build
-              </button>
-            </form>
-
-            {data.projects.length === 0 ? (
-              <EmptyState
-                code="PROJECT.LAB // 0_BUILDS"
-                title="No engineering projects logged"
-                subtitle="Initialize your software, hardware, or research builds above to track stack tags and completion milestones."
-              />
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {data.projects.map((p) => (
-                  <div key={p.id} className="arch-panel p-5 rounded-xl flex flex-col justify-between space-y-4">
-                    <div>
-                      <div className="flex justify-between items-center text-[11px] font-mono tabular-nums mb-1.5" style={{ color: 'var(--ink-muted)' }}>
-                        <span>{p.status}</span>
-                        <span>Due {p.deadline}</span>
-                      </div>
-                      <h3 className="text-base font-semibold">{p.name}</h3>
-                      <p className="text-xs mt-1" style={{ color: 'var(--ink-secondary)' }}>{p.description}</p>
-                      <div className="flex flex-wrap gap-1.5 mt-3">
-                        {p.tech.map((t, i) => (
-                          <span key={i} className="px-2 py-0.5 rounded border font-mono text-[10px]">
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-xs font-mono tabular-nums">
-                        <span>Completion</span>
-                        <span>{p.progress}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min="0"
-                        max="100"
-                        step="5"
-                        value={p.progress}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          setData((prev) => ({
-                            ...prev,
-                            projects: prev.projects.map((x) =>
-                              x.id === p.id ? { ...x, progress: val, status: val === 100 ? 'Shipped' : 'In Progress' } : x
-                            )
-                          }));
-                        }}
-                        className="w-full cursor-pointer"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setData((prev) => ({
-                            ...prev,
-                            projects: prev.projects.map((x) => (x.id === p.id ? { ...x, status: 'Shipped', progress: 100 } : x))
-                          }));
-                          awardXP(100, `Shipped Project: ${p.name}`);
-                        }}
-                        className="w-full py-1.5 rounded-md arch-btn-ghost text-xs font-mono"
-                      >
-                        MARK SHIPPED (100%)
-                      </button>
                     </div>
                   </div>
                 ))}
@@ -5164,9 +5077,9 @@ const NexoraContext = createContext(null);
         );
       };
 
-      // ACADEMY SUB-PANEL: STUDY VAULT & 1-3-7 REVISION MATRIX
-      const StudyVaultPanel = () => {
-        const { data, setData, notify, awardXP } = useContext(NexoraContext);
+      // VIEW 16: STUDY VAULT & 1-3-7 REVISION MATRIX
+      const StudyVaultView = () => {
+        const { data, setData, setActiveTab, notify, awardXP } = useContext(NexoraContext);
 
         const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         const addDays = (d, days) => ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days));
@@ -5515,6 +5428,14 @@ const NexoraContext = createContext(null);
 
         return (
           <div className="space-y-6">
+            <ExecutionHubSubNav current="study-vault" onSelect={setActiveTab} />
+            <div>
+              <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
+                16 // SPACED REPETITION &amp; HIERARCHICAL KNOWLEDGE TREE
+              </div>
+              <h1 className="text-2xl font-semibold heading-tight mt-1">Study Vault &amp; 1-3-7 Revision Matrix</h1>
+            </div>
+
             <div className="arch-panel rounded-xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -5814,14 +5735,15 @@ const NexoraContext = createContext(null);
           const d = stateObj || {};
           const df = dayflowObj || {};
           const courses = (d.subjects || []).length;
+          const vaultTopics = (d.revisionTopics || []).length;
+          const vaultPages = (d.problemPages || []).length;
           const missions = (d.tasks || []).length;
-          const txCount = (d.transactions || []).length;
           const habits = (d.habits || []).length;
           const dayflowCount = (df.recurringClasses || []).length + (df.tasks || []).length + (df.inbox || []).length;
-          return { courses, missions, txCount, habits, dayflowCount };
+          return { courses, vaultTopics, vaultPages, missions, habits, dayflowCount };
         };
 
-        const upsertSlotRecord = (name, stateData, dayflowData) => {
+        const upsertSlotRecord = (name, stateData, dayflowData, busSnapshot = null) => {
           const cleanName = (name || 'Snapshot.json').trim();
           const entry = {
             id: 'slot-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
@@ -5829,7 +5751,8 @@ const NexoraContext = createContext(null);
             savedAt: new Date().toISOString(),
             counts: summarizeSlotCounts(stateData, dayflowData),
             data: stateData,
-            dayflow: dayflowData
+            dayflow: dayflowData,
+            fluxBus: busSnapshot || null
           };
           setJsonSlots((prev) => {
             const filtered = prev.filter((s) => s.name.toLowerCase() !== cleanName.toLowerCase());
@@ -5850,16 +5773,17 @@ const NexoraContext = createContext(null);
               exportedAt: new Date().toISOString(),
               data,
               dayflow: dayflowData,
+              fluxBus: fluxBus.getSnapshot(),
               media: { ...storedMedia, ...mediaMap }
             };
             const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `flux-backup-${new Date().toISOString().split('T')[0]}.json`;
+            a.download = `flux-backup-${getTodayKey()}.json`;
             a.click();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-            notify('Exported FLUX backup with media & Dayflow');
+            notify('Exported FLUX backup (Academy, Study Vault, Dayflow & Media)');
           } catch (err) {
             notify('Could not create backup', 'err');
           }
@@ -5883,6 +5807,8 @@ const NexoraContext = createContext(null);
             // If user selected 2+ files at once, we always merge the 2nd..Nth files into the 1st file!
             let workingState = activeMode === 'merge' ? data : null;
             let workingDayflow = activeMode === 'merge' ? loadDayflowState() : null;
+            let workingBusMode = activeMode === 'replace' && files.length === 1 ? 'replace' : 'merge';
+            const importedBusSnapshots = [];
             let accumulatedMedia = {};
             let hasAnyMedia = false;
             const importedNames = [];
@@ -5897,7 +5823,7 @@ const NexoraContext = createContext(null);
               const fileDayflow = extracted.dayflow ? normalizeDayflowState(extracted.dayflow) : loadDayflowState();
 
               // Save each uploaded JSON file into the Saved JSON Slots list so user can switch or re-merge anytime
-              upsertSlotRecord(file.name || `Backup-${i + 1}.json`, fileState, fileDayflow);
+              upsertSlotRecord(file.name || `Backup-${i + 1}.json`, fileState, fileDayflow, extracted.fluxBus || null);
               importedNames.push(file.name || `File ${i + 1}`);
 
               if (extracted.data) {
@@ -5914,6 +5840,10 @@ const NexoraContext = createContext(null);
                 } else {
                   workingDayflow = mergeDayflowStates(workingDayflow, extracted.dayflow);
                 }
+              }
+
+              if (extracted.fluxBus) {
+                importedBusSnapshots.push(extracted.fluxBus);
               }
 
               if (extracted.media && Object.keys(extracted.media).length > 0) {
@@ -5934,6 +5864,12 @@ const NexoraContext = createContext(null);
 
             if (workingDayflow) {
               saveDayflowState(workingDayflow, true);
+            }
+
+            if (importedBusSnapshots.length > 0) {
+              importedBusSnapshots.forEach((snap, idx) => {
+                fluxBus.importSnapshot(snap, idx === 0 ? workingBusMode : 'merge');
+              });
             }
 
             if (workingState) {
@@ -5974,7 +5910,7 @@ const NexoraContext = createContext(null);
         const handleSaveCurrentToSlot = (e) => {
           e.preventDefault();
           const label = slotNameInput.trim() || `Workspace-${jsonSlots.length + 1}.json`;
-          upsertSlotRecord(label, data, loadDayflowState());
+          upsertSlotRecord(label, data, loadDayflowState(), fluxBus.getSnapshot());
           setSlotNameInput('');
           setJsonStatusType('ok');
           setJsonStatusMsg(`Saved current app state to slot "${label}"`);
@@ -5985,6 +5921,7 @@ const NexoraContext = createContext(null);
           const nextDayflow = mergeDayflowStates(loadDayflowState(), slot.dayflow || {});
           setData(nextState);
           saveDayflowState(nextDayflow, true);
+          if (slot.fluxBus) fluxBus.importSnapshot(slot.fluxBus, 'merge');
           setJsonStatusType('ok');
           setJsonStatusMsg(`Merged "${slot.name}" into active app state`);
         };
@@ -5994,6 +5931,7 @@ const NexoraContext = createContext(null);
           const nextDayflow = normalizeDayflowState(slot.dayflow || {});
           setData(nextState);
           saveDayflowState(nextDayflow, true);
+          if (slot.fluxBus) fluxBus.importSnapshot(slot.fluxBus, 'replace');
           setJsonStatusType('ok');
           setJsonStatusMsg(`Switched active workspace to "${slot.name}"`);
         };
@@ -6005,6 +5943,7 @@ const NexoraContext = createContext(null);
           jsonSlots.forEach((slot) => {
             if (slot.data) combinedState = mergeNexoraStates(combinedState, slot.data);
             if (slot.dayflow) combinedDayflow = mergeDayflowStates(combinedDayflow, slot.dayflow);
+            if (slot.fluxBus) fluxBus.importSnapshot(slot.fluxBus, 'merge');
           });
           setData(combinedState);
           saveDayflowState(combinedDayflow, true);
@@ -6467,7 +6406,7 @@ const NexoraContext = createContext(null);
                                 {slot.name}
                               </div>
                               <div className="font-mono text-[10px] mt-0.5" style={{ color: 'var(--ink-muted)' }}>
-                                {c.courses || 0} Courses • {c.missions || 0} Missions • {c.txCount || 0} Tx • {c.habits || 0} Habits • {c.dayflowCount || 0} Dayflow
+                                {c.courses || 0} Courses &bull; {c.vaultTopics || 0} Vault Topics &bull; {c.vaultPages || 0} Pages &bull; {c.missions || 0} Missions &bull; {c.dayflowCount || 0} Dayflow
                               </div>
                             </div>
                             <button
@@ -7071,279 +7010,6 @@ const NexoraContext = createContext(null);
         );
       };
 
-      // VIEW 17: BIO-STATE & NSDR LAB
-      // VIEW 17: PULSE (Passive Read-Only Telemetry Workbench + Bio-State & NSDR Readout)
-      const PulseView = () => {
-        const { data, setActiveTab, telemetry, isAudioPlaying: isPlaying, nsdrRunning, nsdrSecLeft, breathTick } = useContext(NexoraContext);
-
-        const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const today = new Date();
-        const todayKey = ymd(today);
-        const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-        const bioLog = data.bioLog || { days: {}, templates: {} };
-        const daysMap = bioLog.days || {};
-        const audioPrefs = data.audioPrefs || { track: 'pink', volume: 0.4, timerMin: 15, nsdrDuration: 10 };
-        const currentDayData = daysMap[todayKey] || { waterMl: 0, sleepHrs: 0, schedule: [] };
-
-        const [dfState] = useState(() => loadDayflowState());
-        const [busQuota, setBusQuota] = useState(() => fluxBus.getDeepWorkQuota());
-        const [busStreak, setBusStreak] = useState(() => fluxBus.getTelemetryStreaks());
-
-        useEffect(() => {
-          const refreshBus = () => {
-            setBusQuota(fluxBus.getDeepWorkQuota());
-            setBusStreak(fluxBus.getTelemetryStreaks());
-          };
-          const offQuota = fluxBus.on(FLUX_EVENTS.DEEP_WORK_UPDATED, refreshBus);
-          const offStreak = fluxBus.on(FLUX_EVENTS.STREAK_UPDATED, refreshBus);
-          const offReset = fluxBus.on(FLUX_EVENTS.STATE_RESET, refreshBus);
-          return () => {
-            offQuota();
-            offStreak();
-            offReset();
-          };
-        }, []);
-
-        const last7Days = useMemo(() => {
-          const arr = [];
-          for (let i = 6; i >= 0; i--) {
-            const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
-            const key = ymd(d);
-            const label = weekdays[d.getDay()];
-            const entry = daysMap[key] || { waterMl: 0, sleepHrs: 0 };
-            arr.push({
-              key,
-              label,
-              waterMl: Number(entry.waterMl) || 0,
-              sleepHrs: Number(entry.sleepHrs) || 0
-            });
-          }
-          return arr;
-        }, [daysMap, todayKey]);
-
-        const avgSleep = useMemo(() => {
-          const total = last7Days.reduce((acc, d) => acc + d.sleepHrs, 0);
-          return +(total / 7).toFixed(1);
-        }, [last7Days]);
-
-        const sleepDebt7d = useMemo(() => {
-          const total = last7Days.reduce((acc, d) => acc + d.sleepHrs, 0);
-          return +(56 - total).toFixed(1);
-        }, [last7Days]);
-
-        const breathPhase = breathTick < 4 ? 'INHALE (4S)' : breathTick < 8 ? 'HOLD (4S)' : 'EXHALE (6S)';
-        const totalNsdrSec = (audioPrefs.nsdrDuration || 10) * 60;
-        const nsdrProgress = Math.min(1, Math.max(0, 1 - nsdrSecLeft / Math.max(1, totalNsdrSec)));
-        const nsdrPct = Math.round(nsdrProgress * 100);
-        const waterPct = Math.min(100, Math.round(((currentDayData.waterMl || 0) / 3000) * 100));
-
-        const totalFocusMins = (data.focusSessions || []).reduce((a, b) => a + (b.minutes || 0), 0);
-        const totalMissionsCount = telemetry.pendingMissions + telemetry.completedMissions;
-        const missionCompletionPct = totalMissionsCount > 0 ? Math.round((telemetry.completedMissions / totalMissionsCount) * 100) : 0;
-        const revisionTopicsList = data.revisionTopics || [];
-        const totalRevisionReviews = revisionTopicsList.reduce((acc, t) => acc + (t.reviews || []).length, 0);
-        const doneRevisionReviews = revisionTopicsList.reduce((acc, t) => acc + (t.reviews || []).filter((r) => r.done).length, 0);
-        const dueRevisionReviews = revisionTopicsList.reduce((acc, t) => acc + (t.reviews || []).filter((r) => !r.done && r.date <= todayKey).length, 0);
-        const revisionCompletionPct = totalRevisionReviews > 0 ? Math.round((doneRevisionReviews / totalRevisionReviews) * 100) : 0;
-
-        return (
-          <div className="space-y-6">
-            <BioStateHubSubNav current="pulse" onSelect={setActiveTab} />
-            <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-4">
-              <div>
-                <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                  08 // PASSIVE TELEMETRY WORKBENCH &amp; BIO-STATE PULSE
-                </div>
-                <h1 className="text-2xl font-semibold heading-tight mt-1">Pulse</h1>
-              </div>
-              <span className="font-mono text-[11px] uppercase px-2.5 py-1 rounded border" style={{ color: 'var(--ink-muted)', borderColor: 'var(--border-hairline)' }}>
-                READ-ONLY TELEMETRY &bull; {todayKey} &bull; {busStreak.currentStreak}D STREAK
-              </span>
-            </div>
-
-            <FluxStatusBar source="pulse" readOnly />
-
-            {/* 4-Column Calibrated Telemetry KPI Matrix */}
-            <div className="hairline-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 rounded-xl overflow-hidden">
-              <div className="hairline-cell p-5 relative flex flex-col justify-between">
-                <Crosshair className="absolute top-2.5 right-2.5" />
-                <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                    ATTENDANCE AGGREGATE
-                  </div>
-                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
-                    {telemetry.totalClasses > 0 ? `${telemetry.avgAttendance}%` : '--%'}
-                  </div>
-                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                    {telemetry.totalAttended} / {telemetry.totalClasses} sessions logged
-                  </div>
-                </div>
-                <SegmentedTelemetryBar pct={telemetry.totalClasses > 0 ? telemetry.avgAttendance : 0} segments={12} />
-              </div>
-
-              <div className="hairline-cell p-5 relative flex flex-col justify-between">
-                <Crosshair className="absolute top-2.5 right-2.5" />
-                <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                    STUDY VAULT &amp; 1-3-7
-                  </div>
-                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
-                    {dueRevisionReviews > 0 ? `${dueRevisionReviews} DUE` : `${doneRevisionReviews}/${totalRevisionReviews || 0}`}
-                  </div>
-                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                    {revisionTopicsList.length} topics &bull; {(data.problemPages || []).length} vault pages
-                  </div>
-                </div>
-                <SegmentedTelemetryBar pct={revisionCompletionPct} segments={12} />
-              </div>
-
-              <div className="hairline-cell p-5 relative flex flex-col justify-between">
-                <Crosshair className="absolute top-2.5 right-2.5" />
-                <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                    ACTIVE MISSIONS
-                  </div>
-                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
-                    {telemetry.pendingMissions}
-                  </div>
-                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                    {telemetry.completedMissions} completed total
-                  </div>
-                </div>
-                <SegmentedTelemetryBar pct={missionCompletionPct} segments={12} />
-              </div>
-
-              <div className="hairline-cell p-5 relative flex flex-col justify-between">
-                <Crosshair className="absolute top-2.5 right-2.5" />
-                <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                    DEEP WORK LOGGED
-                  </div>
-                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
-                    {Math.max(totalFocusMins, busQuota.totalMinutesAllTime)}m
-                  </div>
-                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                    LVL {telemetry.level} &bull; {data.profile.xp || 0} / {telemetry.nextThreshold} XP
-                  </div>
-                </div>
-                <SegmentedTelemetryBar pct={telemetry.xpProgress} segments={12} />
-              </div>
-            </div>
-
-            {/* Bio-State Readout: Hydration, Sleep, NSDR/Audio */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-4 arch-panel rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    HYDRATION (3000 ML)
-                  </span>
-                  <span className="font-mono text-xs font-semibold tabular-nums" style={{ color: waterPct >= 100 ? 'var(--status-ok)' : 'var(--ink-primary)' }}>
-                    {currentDayData.waterMl || 0} ML ({waterPct}%)
-                  </span>
-                </div>
-                <div className="w-full h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                  <div className="h-full transition-all duration-300" style={{ width: `${waterPct}%`, backgroundColor: 'var(--status-ok)' }} />
-                </div>
-                <div className="grid grid-cols-7 gap-2 h-24 items-end pt-2">
-                  {last7Days.map((d) => {
-                    const pct = Math.min(100, Math.round((d.waterMl / 3000) * 100));
-                    return (
-                      <div key={d.key} className="flex flex-col items-center justify-end h-full gap-1">
-                        <span className="font-mono text-[9px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                          {d.waterMl > 0 ? `${(d.waterMl / 1000).toFixed(1)}L` : '0'}
-                        </span>
-                        <div
-                          className="w-full rounded-t"
-                          style={{
-                            height: `${Math.max(8, pct)}%`,
-                            backgroundColor: d.waterMl >= 3000 ? 'var(--status-ok)' : 'var(--accent)',
-                            opacity: d.waterMl > 0 ? 0.9 : 0.2
-                          }}
-                        />
-                        <span className="font-mono text-[10px]" style={{ color: d.key === todayKey ? 'var(--ink-primary)' : 'var(--ink-muted)' }}>
-                          {d.label}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="lg:col-span-4 arch-panel rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    SLEEP ARCHITECTURE
-                  </span>
-                  <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                    7D AVG: <strong>{avgSleep}H</strong>
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-lg border flex items-center justify-between font-mono text-[11px] tabular-nums" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                  <span>7D SLEEP DEBT (8H TARGET):</span>
-                  <span style={{ color: sleepDebt7d > 4 ? 'var(--status-warn)' : 'var(--status-ok)' }}>
-                    {sleepDebt7d > 0 ? `${sleepDebt7d} HRS` : 'SURPLUS'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-7 gap-2 h-24 items-end pt-2">
-                  {last7Days.map((d) => {
-                    const pct = Math.min(100, Math.round((d.sleepHrs / 10) * 100));
-                    return (
-                      <div key={d.key} className="flex flex-col items-center justify-end h-full gap-1">
-                        <span className="font-mono text-[9px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                          {d.sleepHrs}h
-                        </span>
-                        <div
-                          className="w-full rounded-t"
-                          style={{
-                            height: `${Math.max(8, pct)}%`,
-                            backgroundColor: d.sleepHrs >= 7.5 ? 'var(--status-ok)' : d.sleepHrs > 0 ? 'var(--status-warn)' : 'var(--accent)',
-                            opacity: d.sleepHrs > 0 ? 0.9 : 0.2
-                          }}
-                        />
-                        <span className="font-mono text-[10px]" style={{ color: d.key === todayKey ? 'var(--ink-primary)' : 'var(--ink-muted)' }}>
-                          {d.label}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="lg:col-span-4 arch-panel rounded-xl p-5 space-y-4 flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    NSDR &amp; AUDIO STATUS
-                  </span>
-                  <span className="font-mono text-[10px] uppercase px-2 py-0.5 rounded border" style={{ color: (isPlaying || nsdrRunning) ? 'var(--status-ok)' : 'var(--ink-muted)' }}>
-                    {nsdrRunning ? 'NSDR ACTIVE' : isPlaying ? audioPrefs.track.toUpperCase() : 'STANDBY'}
-                  </span>
-                </div>
-                <div className="p-4 rounded-xl border arch-dot-matrix text-center space-y-1.5" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
-                  <div className="font-mono text-2xl font-semibold tabular-nums">
-                    {String(Math.floor(nsdrSecLeft / 60)).padStart(2, '0')}:{String(nsdrSecLeft % 60).padStart(2, '0')}
-                  </div>
-                  <div className="font-mono text-[10px]" style={{ color: 'var(--status-ok)' }}>
-                    {nsdrRunning ? breathPhase : 'CADENCE: 4S-4S-6S'}
-                  </div>
-                  <div className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-                    CHANNEL: {String(audioPrefs.track || 'pink').toUpperCase()} &bull; {nsdrPct}% NSDR
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <TaskCompletionTrends
-              tasks={data.tasks}
-              dayflowTasks={dfState.tasks || []}
-              dayflowSubmissions={dfState.submissions || []}
-              focusSessions={data.focusSessions || []}
-              referenceDate={todayKey}
-            />
-          </div>
-        );
-      };
-
       // TODAY HUB SUB-PANEL: EXECUTIVE LAB & DECISION MATRIX (Morning, Night, 2x2 Matrix)
       const ExecutiveLabPanel = () => {
         const { data, setData, notify, awardXP } = useContext(NexoraContext);
@@ -7859,6 +7525,131 @@ const NexoraContext = createContext(null);
         );
       };
 
+      // COMPACT ACOUSTIC WAVEFORM & FOCUS AUDIO CONSOLE (No NSDR / Yoga Nidra)
+      const CompactFocusAudioConsole = ({ compact = false }) => {
+        const { data, setData, isAudioPlaying, sleepTimerSec, startAudio, stopAudio, toggleAudio } = useContext(NexoraContext);
+        const rawPrefs = data.audioPrefs || EMPTY_STATE.audioPrefs;
+        const activeTrack = ['pink', 'brown', 'white', 'binaural'].includes(rawPrefs.track) ? rawPrefs.track : 'pink';
+        const volumePct = Math.round((Number.isFinite(Number(rawPrefs.volume)) ? Number(rawPrefs.volume) : 0.4) * 100);
+        const timerMin = Number(rawPrefs.timerMin) || 15;
+
+        const CHANNELS = [
+          { id: 'pink', label: 'Pink Noise', hint: '1/f Focus' },
+          { id: 'brown', label: 'Brown Noise', hint: 'Low Warmth' },
+          { id: 'white', label: 'White Noise', hint: 'Masking' },
+          { id: 'binaural', label: '40Hz Binaural', hint: 'Gamma Lock' }
+        ];
+
+        const selectChannel = (chId) => {
+          setData((prev) => ({
+            ...prev,
+            audioPrefs: { ...(prev.audioPrefs || EMPTY_STATE.audioPrefs), track: chId }
+          }));
+          if (isAudioPlaying) startAudio(chId);
+        };
+
+        const setTimerPreset = (m) => {
+          setData((prev) => ({
+            ...prev,
+            audioPrefs: { ...(prev.audioPrefs || EMPTY_STATE.audioPrefs), timerMin: m }
+          }));
+        };
+
+        const setVolume = (pct) => {
+          setData((prev) => ({
+            ...prev,
+            audioPrefs: { ...(prev.audioPrefs || EMPTY_STATE.audioPrefs), volume: Math.max(0, Math.min(1, pct / 100)) }
+          }));
+        };
+
+        const timerLabel = isAudioPlaying && sleepTimerSec > 0
+          ? `${String(Math.floor(sleepTimerSec / 60)).padStart(2, '0')}:${String(sleepTimerSec % 60).padStart(2, '0')}`
+          : `${timerMin}m`;
+
+        return (
+          <div
+            className={`${compact ? 'pt-3 border-t space-y-2.5' : 'arch-panel rounded-xl p-4 sm:p-5 space-y-3'}`}
+            style={compact ? { borderColor: 'var(--border-hairline)' } : undefined}
+            data-testid="focus-audio-console"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
+                ACOUSTIC FOCUS AUDIO // 4 CHANNELS
+              </span>
+              <span
+                className="font-mono text-[10px] px-2 py-0.5 rounded border tabular-nums"
+                style={{
+                  color: isAudioPlaying ? 'var(--status-ok)' : 'var(--ink-muted)',
+                  borderColor: isAudioPlaying ? 'var(--status-ok)' : 'var(--border-hairline)'
+                }}
+              >
+                {isAudioPlaying ? `ACTIVE • ${timerLabel}` : 'STANDBY'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {CHANNELS.map((ch) => {
+                const selected = activeTrack === ch.id;
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => selectChannel(ch.id)}
+                    className={`px-2.5 py-2 rounded-lg border text-left transition min-w-0 ${
+                      selected ? 'arch-btn-primary' : 'arch-btn-ghost'
+                    }`}
+                  >
+                    <div className="text-[11px] font-mono font-semibold truncate">{ch.label}</div>
+                    {!compact && <div className="text-[9px] font-mono opacity-75 truncate">{ch.hint}</div>}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <button
+                type="button"
+                onClick={toggleAudio}
+                className="arch-btn-primary px-3 py-1.5 rounded-md text-[11px] font-mono inline-flex items-center gap-1.5"
+              >
+                <Icon name={isAudioPlaying ? 'pause' : 'play'} size={12} />
+                <span>{isAudioPlaying ? 'Stop Audio' : 'Play Channel'}</span>
+              </button>
+
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="font-mono text-[10px] uppercase mr-1" style={{ color: 'var(--ink-muted)' }}>TIMER:</span>
+                {[15, 30, 45, 60, 90].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setTimerPreset(m)}
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono ${
+                      timerMin === m ? 'arch-btn-primary' : 'arch-btn-ghost'
+                    }`}
+                  >
+                    {m}m
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 min-w-[130px] flex-1 sm:flex-initial max-w-[180px]">
+                <span className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>GAIN</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={volumePct}
+                  onChange={(e) => setVolume(Number(e.target.value))}
+                  aria-label="Audio output gain"
+                  className="flex-1 cursor-pointer accent-current"
+                />
+                <span className="font-mono text-[10px] tabular-nums w-7 text-right">{volumePct}%</span>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
       // VIEW 20: FOCUS & BLOCKIT LOCK (Pomodoro Focus Engine + Blockit Lock + Deep-Work Quota)
       const FocusBlockitView = () => {
         const { awardXP, blockitLocked, data, focusLabel, focusMinutes, notify, secondsLeft, setBlockitLocked, setData, setFocusLabel, setFocusMinutes, setSecondsLeft, setTimerRunning, timerRunning } = useContext(NexoraContext);
@@ -8323,6 +8114,8 @@ const NexoraContext = createContext(null);
                 </div>
               </div>
             </div>
+
+            <CompactFocusAudioConsole />
           </div>
         );
       };
@@ -8957,10 +8750,9 @@ const NexoraContext = createContext(null);
 
         return (
           <div className="space-y-6">
-            <BioStateHubSubNav current="life-audit" onSelect={setActiveTab} />
             <div>
               <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                17B // BALANCE AUDIT &amp; MEMENTO MORI CHRONOLOGY
+                08 // BALANCE AUDIT &amp; MEMENTO MORI CHRONOLOGY
               </div>
               <h1 className="text-2xl font-semibold heading-tight mt-1">
                 Life Wheel &amp; Life in Weeks
@@ -9161,7 +8953,6 @@ const NexoraContext = createContext(null);
         return 'dashboard';
       });
       const [todayHubTab, setTodayHubTab] = useState('workbench'); // 'workbench' | 'executive'
-      const [academySubTab, setAcademySubTab] = useState('matrix'); // 'matrix' | 'vault'
       const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
       const [cmdOpen, setCmdOpen] = useState(false);
       const [searchQuery, setSearchQuery] = useState('');
@@ -9171,12 +8962,8 @@ const NexoraContext = createContext(null);
       const toastTimerRef = useRef(null);
       const missionRewardPendingRef = useRef(new Set());
       const audioNodesRef = useRef({ ctx: null, gain: null, sources: [] });
-      const nsdrCompletionHandledRef = useRef(false);
       const [isAudioPlaying, setIsAudioPlaying] = useState(false);
       const [sleepTimerSec, setSleepTimerSec] = useState(0);
-      const [nsdrRunning, setNsdrRunning] = useState(false);
-      const [nsdrSecLeft, setNsdrSecLeft] = useState(((data.audioPrefs || EMPTY_STATE.audioPrefs).nsdrDuration || 10) * 60);
-      const [breathTick, setBreathTick] = useState(0);
       const stateStorageWarningRef = useRef(false);
       const sidebarStorageWarningRef = useRef(false);
       const [mediaMap, setMediaMap] = useState({});
@@ -9284,19 +9071,12 @@ const NexoraContext = createContext(null);
         }
         audioNodesRef.current = { ctx: null, gain: null, sources: [] };
         setIsAudioPlaying(false);
-        setNsdrRunning(false);
         setSleepTimerSec(0);
       }, []);
 
       const startAudio = useCallback((trackName = globalAudioPrefs.track) => {
         stopAudio();
-        if (trackName === 'nsdr') {
-          nsdrCompletionHandledRef.current = false;
-          setNsdrSecLeft((Number(globalAudioPrefs.nsdrDuration) || 10) * 60);
-          setNsdrRunning(true);
-          setIsAudioPlaying(true);
-          return;
-        }
+        const activeTrack = ['pink', 'brown', 'white', 'binaural'].includes(trackName) ? trackName : 'white';
         try {
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           if (!AudioCtx) throw new Error('Web Audio is unavailable');
@@ -9307,7 +9087,7 @@ const NexoraContext = createContext(null);
           masterGain.connect(ctx.destination);
           audioNodesRef.current = { ctx, gain: masterGain, sources: [] };
 
-          if (trackName === 'binaural') {
+          if (activeTrack === 'binaural') {
             const oscL = ctx.createOscillator();
             const oscR = ctx.createOscillator();
             const panL = ctx.createStereoPanner();
@@ -9322,28 +9102,49 @@ const NexoraContext = createContext(null);
             oscR.start();
             audioNodesRef.current = { ctx, gain: masterGain, sources: [oscL, oscR] };
           } else {
-            const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+            const bufferSize = ctx.sampleRate * 3;
+            const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
             const output = buffer.getChannelData(0);
-            for (let i = 0; i < output.length; i++) output[i] = Math.random() * 2 - 1;
+            if (activeTrack === 'pink') {
+              let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+              for (let i = 0; i < bufferSize; i++) {
+                const w = Math.random() * 2 - 1;
+                b0 = 0.99886 * b0 + w * 0.0555179;
+                b1 = 0.99332 * b1 + w * 0.0750759;
+                b2 = 0.96900 * b2 + w * 0.1538520;
+                b3 = 0.86650 * b3 + w * 0.3104856;
+                b4 = 0.55000 * b4 + w * 0.5329522;
+                b5 = -0.7616 * b5 - w * 0.0168980;
+                output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.055;
+                b6 = w * 0.115926;
+              }
+            } else if (activeTrack === 'brown') {
+              let lastOut = 0;
+              for (let i = 0; i < bufferSize; i++) {
+                const w = Math.random() * 2 - 1;
+                lastOut = (lastOut + 0.02 * w) / 1.02;
+                output[i] = Math.max(-1, Math.min(1, lastOut * 2.8));
+              }
+            } else {
+              for (let i = 0; i < bufferSize; i++) {
+                output[i] = (Math.random() * 2 - 1) * 0.35;
+              }
+            }
             const source = ctx.createBufferSource();
             source.buffer = buffer;
             source.loop = true;
-            const filter = ctx.createBiquadFilter();
-            filter.type = trackName === 'white' ? 'allpass' : 'lowpass';
-            filter.frequency.value = trackName === 'brown' ? 260 : 950;
-            source.connect(filter).connect(masterGain);
+            source.connect(masterGain);
             source.start();
             audioNodesRef.current = { ctx, gain: masterGain, sources: [source] };
           }
           if (ctx.state === 'suspended') ctx.resume();
-          setNsdrRunning(false);
           setIsAudioPlaying(true);
           setSleepTimerSec((Number(globalAudioPrefs.timerMin) || 15) * 60);
         } catch (error) {
           stopAudio();
           notify('Audio could not start. Check browser audio permissions.', 'err');
         }
-      }, [globalAudioPrefs.track, globalAudioPrefs.volume, globalAudioPrefs.timerMin, globalAudioPrefs.nsdrDuration, stopAudio, notify]);
+      }, [globalAudioPrefs.track, globalAudioPrefs.volume, globalAudioPrefs.timerMin, stopAudio, notify]);
 
       const toggleAudio = useCallback(() => {
         if (isAudioPlaying) {
@@ -9352,17 +9153,6 @@ const NexoraContext = createContext(null);
           startAudio(globalAudioPrefs.track);
         }
       }, [globalAudioPrefs.track, isAudioPlaying, startAudio, stopAudio]);
-
-      const toggleNsdr = useCallback(() => {
-        if (nsdrRunning) {
-          setNsdrRunning(false);
-          setIsAudioPlaying(false);
-        } else {
-          nsdrCompletionHandledRef.current = false;
-          setNsdrRunning(true);
-          setIsAudioPlaying(true);
-        }
-      }, [nsdrRunning]);
 
       useEffect(() => () => {
         const nodes = audioNodesRef.current;
@@ -9382,31 +9172,14 @@ const NexoraContext = createContext(null);
       }, [globalAudioPrefs.volume]);
 
       useEffect(() => {
-        if (!isAudioPlaying || nsdrRunning || sleepTimerSec <= 0) return;
+        if (!isAudioPlaying || sleepTimerSec <= 0) return;
         const timer = setInterval(() => setSleepTimerSec((remaining) => Math.max(0, remaining - 1)), 1000);
         return () => clearInterval(timer);
-      }, [isAudioPlaying, nsdrRunning, sleepTimerSec]);
+      }, [isAudioPlaying, sleepTimerSec]);
 
       useEffect(() => {
-        if (isAudioPlaying && !nsdrRunning && sleepTimerSec === 0) stopAudio();
-      }, [isAudioPlaying, nsdrRunning, sleepTimerSec, stopAudio]);
-
-      useEffect(() => {
-        if (!nsdrRunning) return;
-        const timer = setInterval(() => {
-          setBreathTick((tick) => (tick + 1) % 14);
-          setNsdrSecLeft((remaining) => Math.max(0, remaining - 1));
-        }, 1000);
-        return () => clearInterval(timer);
-      }, [nsdrRunning]);
-
-      useEffect(() => {
-        if (!nsdrRunning || nsdrSecLeft > 0 || nsdrCompletionHandledRef.current) return;
-        nsdrCompletionHandledRef.current = true;
-        stopAudio();
-        setNsdrSecLeft((Number(globalAudioPrefs.nsdrDuration) || 10) * 60);
-        awardXP(20, 'Completed NSDR Restoration Protocol');
-      }, [nsdrRunning, nsdrSecLeft, globalAudioPrefs.nsdrDuration, stopAudio, awardXP]);
+        if (isAudioPlaying && sleepTimerSec === 0) stopAudio();
+      }, [isAudioPlaying, sleepTimerSec, stopAudio]);
       const completeMission = useCallback((taskId, nextCompleted) => {
         const currentTask = data.tasks.find((task) => task.id === taskId);
         if (!currentTask) return;
@@ -9477,14 +9250,16 @@ const NexoraContext = createContext(null);
         return () => clearTimeout(timerId);
       }, [timerRunning, secondsLeft, focusMinutes, focusLabel, blockitLocked, data.profile.soundEnabled, awardXP]);
 
-      // Navigation definitions (streamlined practical hubs: Today + Executive Lab, Dayflow, Academy + Study Vault, Focus & Blockit Lock, Innovation Canvas, Pulse)
+      // Navigation definitions (streamlined practical hubs: Today + Executive Lab, Dayflow, Academy, Study Vault, Missions, Focus & Blockit Lock, Innovation Canvas, Life Wheel & Weeks)
       const navItems = useMemo(() => [
         { id: 'dashboard', label: 'Today', icon: 'dashboard', keyHint: '1' },
         { id: 'dayflow', label: 'Dayflow', icon: 'calendar', keyHint: '2' },
-        { id: 'academy', label: 'Academy & Vault', icon: 'academy', badge: data.subjects.length + (data.revisionTopics || []).length, keyHint: '3' },
-        { id: 'focus', label: 'Focus & Blockit Lock', icon: 'clock', badge: (data.focusSessions || []).length, keyHint: '4' },
-        { id: 'innovation', label: 'Innovation Canvas', icon: 'innovation', badge: (data.ideas || []).length, keyHint: '5' },
-        { id: 'pulse', label: 'Pulse', icon: 'habits', keyHint: '6' },
+        { id: 'academy', label: 'Academy', icon: 'academy', badge: data.subjects.length, keyHint: '3' },
+        { id: 'study-vault', label: 'Study Vault', icon: 'memory', badge: (data.revisionTopics || []).length, keyHint: '4' },
+        { id: 'missions', label: 'Missions', icon: 'missions', badge: data.tasks.filter((t) => !t.completed).length, keyHint: '5' },
+        { id: 'focus', label: 'Focus & Blockit Lock', icon: 'clock', badge: (data.focusSessions || []).length, keyHint: '6' },
+        { id: 'innovation', label: 'Innovation Canvas', icon: 'innovation', badge: (data.ideas || []).length, keyHint: '7' },
+        { id: 'life-audit', label: 'Life Wheel & Weeks', icon: 'habits', keyHint: '8' },
         { id: 'settings', label: 'System Core', icon: 'settings' }
       ], [data]);
 
@@ -9570,27 +9345,22 @@ const NexoraContext = createContext(null);
         const res = [];
         data.subjects.forEach((s) => {
           if (s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)) {
-            res.push({ title: `${s.code} — ${s.name}`, module: 'Academy • Matrix', tab: 'academy', subTab: 'matrix' });
+            res.push({ title: `${s.code} — ${s.name}`, module: 'Academy', tab: 'academy' });
           }
         });
         (data.revisionTopics || []).forEach((rt) => {
           if ((rt.title || '').toLowerCase().includes(q)) {
-            res.push({ title: `Revision: ${rt.title}`, module: 'Academy • Study Vault', tab: 'academy', subTab: 'vault' });
+            res.push({ title: `Revision: ${rt.title}`, module: 'Study Vault', tab: 'study-vault' });
           }
         });
         (data.problemPages || []).forEach((pg) => {
           if ((pg.title || '').toLowerCase().includes(q) || (pg.notes || '').toLowerCase().includes(q)) {
-            res.push({ title: `Note: ${pg.title}`, module: 'Academy • Study Vault', tab: 'academy', subTab: 'vault' });
+            res.push({ title: `Note: ${pg.title}`, module: 'Study Vault', tab: 'study-vault' });
           }
         });
         data.tasks.forEach((t) => {
           if (t.title.toLowerCase().includes(q)) {
             res.push({ title: t.title, module: 'Mission Control', tab: 'missions' });
-          }
-        });
-        data.projects.forEach((p) => {
-          if (p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q)) {
-            res.push({ title: p.name, module: 'Project Lab', tab: 'projects' });
           }
         });
         (data.ideas || []).forEach((idCard) => {
@@ -9623,19 +9393,12 @@ const NexoraContext = createContext(null);
       }, [searchQuery, data]);
 
       const contextValue = {
-        academySubTab,
         awardXP,
         isAudioPlaying,
         sleepTimerSec,
-        nsdrRunning,
-        nsdrSecLeft,
-        breathTick,
         startAudio,
         stopAudio,
         toggleAudio,
-        toggleNsdr,
-        setNsdrRunning,
-        setNsdrSecLeft,
         setIsAudioPlaying,
         setSleepTimerSec,
         completeMission,
@@ -9647,7 +9410,6 @@ const NexoraContext = createContext(null);
         navItems,
         notify,
         secondsLeft,
-        setAcademySubTab,
         setActiveTab,
         setConfirmResetModal,
         setData,
@@ -9679,11 +9441,10 @@ const NexoraContext = createContext(null);
               />
             );
           case 'academy': return <AcademyView />;
+          case 'study-vault': return <StudyVaultView />;
           case 'missions': return <MissionsView />;
-          case 'projects': return <ProjectsView />;
           case 'focus': return <FocusBlockitView />;
           case 'innovation': return <InnovationCanvasView />;
-          case 'pulse': return <PulseView />;
           case 'life-audit': return <LifeAuditView />;
           case 'settings': return <SettingsView />;
           default: return <DashboardView />;
@@ -9748,7 +9509,6 @@ const NexoraContext = createContext(null);
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' && searchResults.length > 0) {
                             const first = searchResults[0];
-                            if (first.tab === 'academy' && first.subTab) setAcademySubTab(first.subTab);
                             if (first.tab === 'dashboard' && first.subTab) setTodayHubTab(first.subTab);
                             setActiveTab(first.tab);
                           }
@@ -9776,7 +9536,6 @@ const NexoraContext = createContext(null);
                             key={i}
                             type="button"
                             onClick={() => {
-                              if (r.tab === 'academy' && r.subTab) setAcademySubTab(r.subTab);
                               if (r.tab === 'dashboard' && r.subTab) setTodayHubTab(r.subTab);
                               setActiveTab(r.tab);
                               setSearchQuery('');
@@ -9942,7 +9701,6 @@ const NexoraContext = createContext(null);
                             key={i}
                             type="button"
                             onClick={() => {
-                              if (r.tab === 'academy' && r.subTab) setAcademySubTab(r.subTab);
                               if (r.tab === 'dashboard' && r.subTab) setTodayHubTab(r.subTab);
                               setActiveTab(r.tab);
                               setCmdOpen(false);
@@ -10071,7 +9829,6 @@ const NexoraContext = createContext(null);
                         setHiddenSidebarIds([]);
                         setMediaMap({});
                         setTodayHubTab('workbench');
-                        setAcademySubTab('matrix');
                         setConfirmResetModal(false);
                         notify('System wiped to factory zero state');
                       }}

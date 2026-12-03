@@ -113,6 +113,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
   const [inboxDuration, setInboxDuration] = useState<number>(45);
 
   // Exams & Assignment Submissions state (Add / Modify with Given Date & Deadline)
+  const [submFormOpen, setSubmFormOpen] = useState<boolean>(false);
   const [editingSubmId, setEditingSubmId] = useState<string | null>(null);
   const [submTitle, setSubmTitle] = useState<string>('');
   const [submSubject, setSubmSubject] = useState<string>('');
@@ -474,6 +475,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
   );
 
   const resetSubmissionForm = () => {
+    setSubmFormOpen(false);
     setEditingSubmId(null);
     setSubmTitle('');
     setSubmSubject('');
@@ -520,6 +522,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
     clickSound(820, 12);
     setInboxOpen(true);
     setRightSlideTab('submissions');
+    setSubmFormOpen(true);
     setEditingSubmId(item.id);
     setSubmTitle(item.title);
     setSubmSubject(item.subject || '');
@@ -880,8 +883,8 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
 
         {/* Horizontal Mon–Sun Week-Strip (Shown in Day View) */}
         {viewMode === 'day' && (
-          <div className="pt-3 border-t space-y-3" style={{ borderColor: 'var(--border-hairline)' }}>
-            <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+          <div className="pt-3 border-t space-y-3 min-w-0" style={{ borderColor: 'var(--border-hairline)' }}>
+            <div className="grid grid-cols-7 gap-1 sm:gap-2">
               {weekDays.map((wd) => {
                 const daySum = getDayAvailabilitySummary(state, wd.key);
                 const isSelected = wd.key === selectedDateKey;
@@ -896,7 +899,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                       clickSound(720, 10);
                       setSelectedDateKey(wd.key);
                     }}
-                    className={`p-2 sm:p-2.5 rounded-lg border text-left transition flex flex-col justify-between ${
+                    className={`min-w-0 overflow-hidden p-1.5 sm:p-2.5 rounded-lg border text-left transition flex flex-col justify-between ${
                       isSelected ? 'arch-btn-primary' : 'arch-btn-ghost'
                     }`}
                     style={
@@ -908,24 +911,24 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                         : undefined
                     }
                   >
-                    <div className="flex items-center justify-between w-full">
-                      <span className="font-mono text-[10px] uppercase opacity-75">{wd.shortDay}</span>
+                    <div className="flex items-center justify-between gap-0.5 w-full min-w-0">
+                      <span className="font-mono text-[9px] sm:text-[10px] uppercase opacity-75 truncate">{wd.shortDay}</span>
                       {isToday && (
                         <span
-                          className="w-1.5 h-1.5 rounded-full"
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
                           style={{ backgroundColor: isSelected ? 'var(--accent-fg)' : 'var(--status-ok)' }}
                         />
                       )}
                     </div>
-                    <div className="font-mono text-sm sm:text-base font-bold tabular-nums my-0.5">
+                    <div className="font-mono text-xs sm:text-base font-bold tabular-nums my-0.5">
                       {String(wd.dayNum).padStart(2, '0')}
                     </div>
 
                     {/* Indicator Dots for Scheduled Items */}
-                    <div className="flex items-center justify-between gap-1 w-full mt-1">
-                      <div className="flex items-center gap-1 overflow-hidden">
+                    <div className="flex items-center justify-between gap-0.5 sm:gap-1 w-full min-w-0 mt-1">
+                      <div className="flex items-center gap-0.5 sm:gap-1 overflow-hidden min-w-0 flex-1">
                         {daySum.blocks.length === 0 ? (
-                          <span className="font-mono text-[9px] opacity-65 truncate">FREE</span>
+                          <span className="font-mono text-[8px] sm:text-[9px] opacity-65 truncate">FREE</span>
                         ) : (
                           daySum.blocks.slice(0, 4).map((b) => {
                             const cat = getCategoryMeta(b.category);
@@ -943,7 +946,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                       </div>
                       {statusMeta && (
                         <span
-                          className="w-2 h-2 rounded-sm shrink-0"
+                          className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-sm shrink-0"
                           title={statusMeta.label}
                           style={{ backgroundColor: statusMeta.color }}
                         />
@@ -955,8 +958,8 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
             </div>
 
             {/* Day Telemetry Bar + Editable Day Status Pills */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs font-mono">
-              <div className="flex flex-wrap items-center gap-3 tabular-nums">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 pt-1 text-xs font-mono min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums min-w-0">
                 <span>
                   <span style={{ color: 'var(--ink-muted)' }}>SCHEDULED: </span>
                   <strong>{formatDurationCompact(activeDaySummary.busyMinutes)}</strong> (
@@ -977,7 +980,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
               </div>
 
               {/* Quick Editable Day Status Toggles */}
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full sm:w-auto">
                 <span className="text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>
                   DAY STATUS:
                 </span>
@@ -988,7 +991,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => setDayStatusOverride(selectedDateKey, active ? null : opt.id)}
-                      className={`px-2.5 py-1 rounded text-[10px] font-mono border transition ${
+                      className={`px-2 sm:px-2.5 py-1 rounded text-[10px] font-mono border transition ${
                         active ? 'font-semibold' : 'opacity-75 hover:opacity-100'
                       }`}
                       style={{
@@ -1009,279 +1012,338 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
 
       {/* MAIN BODY: LEFT TIMELINE/CALENDAR + RIGHT COLLAPSIBLE INBOX TRAY */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className={inboxOpen ? 'lg:col-span-8 xl:col-span-9' : 'lg:col-span-12'}>
+        <div className={inboxOpen ? 'lg:col-span-8 xl:col-span-9 min-w-0' : 'lg:col-span-12 min-w-0'}>
           {/* ==================== VIEW 1: DAY VIEW ==================== */}
-          {viewMode === 'day' && (
-            <div className="arch-panel rounded-xl p-4 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border-hairline)' }}>
-                <div>
-                  <span className="font-mono text-[10px] uppercase tracking-widest block" style={{ color: 'var(--ink-muted)' }}>
-                    PROPORTIONAL DAILY TIMELINE &amp; IN-BETWEEN FREE GAPS
-                  </span>
-                  <h2 className="text-sm font-mono font-semibold mt-0.5">
-                    {selectedDateKey} // {activeDaySummary.freeSummaryLabel}
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openQuickAdd({ dateKey: selectedDateKey, kind: 'class' })}
-                  className="arch-btn-ghost px-2.5 py-1 rounded text-[11px] font-mono"
-                >
-                  + Add Recurring Class
-                </button>
-              </div>
+          {viewMode === 'day' && (() => {
+            const scheduledStreamItems = dayStreamItems.filter(
+              (item): item is { type: 'block'; sortMin: number; block: TimelineBlock } => item.type === 'block'
+            );
 
-              {/* Current-Time Live Indicator Banner when viewing Today */}
-              {isSelectedToday && (
-                <div
-                  className="flex items-center gap-3 px-3 py-2 rounded-lg border"
-                  style={{
-                    borderColor: 'rgba(16, 185, 129, 0.45)',
-                    backgroundColor: 'rgba(16, 185, 129, 0.07)',
-                  }}
-                >
-                  <span
-                    className="w-2.5 h-2.5 rounded-full animate-pulse shrink-0"
-                    style={{
-                      backgroundColor: '#10B981',
-                      boxShadow: '0 0 10px #10B981',
-                    }}
-                  />
-                  <div className="flex-1 h-[1px]" style={{ backgroundColor: '#10B981', opacity: 0.5 }} />
-                  <span className="font-mono text-[11px] font-semibold tabular-nums" style={{ color: '#10B981' }}>
-                    LIVE NOW • {formatTime12h(minutesToTime(nowMinutes))}
-                  </span>
-                </div>
-              )}
+            return (
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+                {/* Left Panel: Proportional Daily Timetable (Scheduled Blocks Only) */}
+                <div className="xl:col-span-8 arch-panel rounded-xl p-4 sm:p-5 space-y-3 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border-hairline)' }}>
+                    <div className="min-w-0">
+                      <span className="font-mono text-[10px] uppercase tracking-widest block" style={{ color: 'var(--ink-muted)' }}>
+                        PROPORTIONAL DAILY TIMETABLE
+                      </span>
+                      <h2 className="text-sm font-mono font-semibold mt-0.5 truncate">
+                        {selectedDateKey} // {scheduledStreamItems.length}{' '}
+                        {scheduledStreamItems.length === 1 ? 'block' : 'blocks'} scheduled
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openQuickAdd({ dateKey: selectedDateKey, kind: 'class' })}
+                      className="arch-btn-ghost px-2.5 py-1 rounded text-[11px] font-mono"
+                    >
+                      + Add Recurring Class
+                    </button>
+                  </div>
 
-              {/* Proportional Vertical Timeline Stream */}
-              <div className="relative pl-2 sm:pl-4 space-y-2.5">
-                {/* Vertical Spine Line */}
-                <div
-                  className="absolute left-5 sm:left-7 top-3 bottom-3 w-[2px] pointer-events-none"
-                  style={{ backgroundColor: 'var(--border-hairline)' }}
-                />
-
-                {dayStreamItems.map((item, idx) => {
-                  if (item.type === 'gap') {
-                    const { gap } = item;
-                    const showNowLineInGap =
-                      isSelectedToday && nowMinutes >= gap.startMin && nowMinutes < gap.endMin;
-
-                    return (
-                      <div key={`gap-${gap.startMin}-${idx}`} className="relative pl-7 sm:pl-9 py-1">
-                        {/* Timeline node dot */}
-                        <span
-                          className="Jw-2 h-2 w-2 rounded-full border absolute left-[13px] sm:left-[21px] top-1/2 -translate-y-1/2"
-                          style={{
-                            backgroundColor: 'var(--bg-canvas)',
-                            borderColor: 'var(--border-strong)',
-                          }}
-                        />
-
-                        {showNowLineInGap && (
-                          <div className="flex items-center gap-2 my-1.5">
-                            <span
-                              className="w-2 h-2 rounded-full"
-                              style={{ backgroundColor: '#10B981', boxShadow: '0 0 8px #10B981' }}
-                            />
-                            <div className="flex-1 h-[1px]" style={{ backgroundColor: '#10B981' }} />
-                            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded" style={{ color: '#10B981' }}>
-                              {formatTime12h(minutesToTime(nowMinutes))}
-                            </span>
-                          </div>
-                        )}
-
-                        {/* In-Between Free Time Pill */}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openQuickAdd({
-                              kind: 'task',
-                              dateKey: selectedDateKey,
-                              startTime: gap.startTime,
-                              durationMin: Math.min(60, gap.durationMin),
-                              gapMaxMin: gap.durationMin,
-                            })
-                          }
-                          className="w-full rounded-lg border border-dashed px-3.5 py-2.5 text-left transition flex flex-wrap items-center justify-between gap-2 group hover:border-solid"
-                          style={{
-                            backgroundColor: 'var(--bg-canvas)',
-                            borderColor: 'var(--border-elevated)',
-                          }}
-                        >
-                          <div className="flex items-center gap-2.5 font-mono text-xs">
-                            <span className="tabular-nums opacity-65">
-                              {formatTime12h(gap.startTime)} – {formatTime12h(gap.endTime)}
-                            </span>
-                            <span
-                              className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition"
-                              style={{
-                                color: 'var(--status-ok)',
-                                borderColor: 'rgba(16, 185, 129, 0.35)',
-                                backgroundColor: 'rgba(16, 185, 129, 0.08)',
-                              }}
-                            >
-                              {gap.label}
-                            </span>
-                          </div>
-                          <span
-                            className="font-mono text-[10px] uppercase tracking-wider opacity-60 group-hover:opacity-100"
-                            style={{ color: 'var(--ink-secondary)' }}
-                          >
-                            Click to schedule in gap &rarr;
-                          </span>
-                        </button>
-                      </div>
-                    );
-                  }
-
-                  const { block } = item;
-                  const cat = getCategoryMeta(block.category);
-                  const isClass = block.kind === 'class';
-                  const isDone = Boolean(block.completed);
-                  const minHeightPx = Math.max(64, Math.min(180, Math.round(block.durationMin * 0.85)));
-                  const isNowInsideBlock =
-                    isSelectedToday && nowMinutes >= block.startMin && nowMinutes < block.endMin;
-
-                  return (
-                    <div key={block.id} className="relative pl-7 sm:pl-9">
-                      {/* Colored Node Indicator on Spine */}
+                  {/* Current-Time Live Indicator Banner when viewing Today */}
+                  {isSelectedToday && (
+                    <div
+                      className="flex items-center gap-3 px-3 py-2 rounded-lg border"
+                      style={{
+                        borderColor: 'rgba(16, 185, 129, 0.45)',
+                        backgroundColor: 'rgba(16, 185, 129, 0.07)',
+                      }}
+                    >
                       <span
-                        className="w-3 h-3 rounded-full absolute left-[11px] sm:left-[19px] top-5 border-2"
+                        className="w-2.5 h-2.5 rounded-full animate-pulse shrink-0"
                         style={{
-                          backgroundColor: isDone ? 'var(--status-ok)' : cat.color,
-                          borderColor: 'var(--bg-surface)',
-                          boxShadow: isNowInsideBlock ? `0 0 10px ${cat.color}` : undefined,
+                          backgroundColor: '#10B981',
+                          boxShadow: '0 0 10px #10B981',
                         }}
                       />
+                      <div className="flex-1 h-[1px]" style={{ backgroundColor: '#10B981', opacity: 0.5 }} />
+                      <span className="font-mono text-[11px] font-semibold tabular-nums" style={{ color: '#10B981' }}>
+                        LIVE NOW • {formatTime12h(minutesToTime(nowMinutes))}
+                      </span>
+                    </div>
+                  )}
 
+                  {scheduledStreamItems.length === 0 ? (
+                    <div
+                      className="p-6 rounded-xl border border-dashed text-center space-y-2"
+                      style={{ borderColor: 'var(--border-elevated)', backgroundColor: 'var(--bg-canvas)' }}
+                    >
+                      <div className="font-mono text-xs font-semibold" style={{ color: 'var(--ink-secondary)' }}>
+                        NO CLASSES OR TASKS SCHEDULED
+                      </div>
+                      <p className="text-[11px] font-mono" style={{ color: 'var(--ink-muted)' }}>
+                        Add a block directly or slot work into one of the free-time gaps.
+                      </p>
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => openQuickAdd({ dateKey: selectedDateKey })}
+                          className="arch-btn-primary px-3 py-1.5 rounded-md text-xs font-mono font-semibold"
+                        >
+                          + Add Block
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Proportional Vertical Timeline Stream (Scheduled Blocks Only) */
+                    <div className="relative pl-2 sm:pl-4 space-y-2.5">
+                      {/* Vertical Spine Line */}
                       <div
-                        className="rounded-xl border p-3.5 sm:p-4 transition flex flex-col justify-between gap-2"
-                        style={{
-                          minHeight: `${minHeightPx}px`,
-                          backgroundColor: isClass ? cat.bgSoft : 'var(--bg-canvas)',
-                          borderTopColor: isNowInsideBlock ? cat.color : isClass ? cat.borderSoft : 'var(--border-hairline)',
-                          borderRightColor: isNowInsideBlock ? cat.color : isClass ? cat.borderSoft : 'var(--border-hairline)',
-                          borderBottomColor: isNowInsideBlock ? cat.color : isClass ? cat.borderSoft : 'var(--border-hairline)',
-                          borderLeftWidth: '4px',
-                          borderLeftColor: cat.color,
-                          opacity: isDone ? 0.68 : 1,
-                        }}
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            {!isClass ? (
-                              <button
-                                type="button"
-                                role="checkbox"
-                                aria-checked={isDone}
-                                aria-label={`Mark "${block.title}" as ${isDone ? 'incomplete' : 'complete'}`}
-                                onClick={() => toggleTaskCompleted(block.sourceId)}
-                                className="mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition"
-                                style={{
-                                  backgroundColor: isDone ? 'var(--status-ok)' : 'transparent',
-                                  borderColor: isDone ? 'var(--status-ok)' : cat.color,
-                                  color: '#09090B',
-                                }}
-                              >
-                                {isDone && (
-                                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                                    <polyline points="20 6 9 17 4 12" />
-                                  </svg>
-                                )}
-                              </button>
-                            ) : (
-                              <span
-                                className="mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono uppercase font-bold shrink-0"
-                                style={{ backgroundColor: cat.color, color: '#09090B' }}
-                              >
-                                CLASS
-                              </span>
-                            )}
+                        className="absolute left-5 sm:left-7 top-3 bottom-3 w-[2px] pointer-events-none"
+                        style={{ backgroundColor: 'var(--border-hairline)' }}
+                      />
 
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                  onClick={() => openEditBlock(block)}
-                                  className={`text-sm font-semibold cursor-pointer hover:underline ${
-                                    isDone ? 'line-through opacity-75' : ''
-                                  }`}
-                                >
-                                  {block.title}
+                      {scheduledStreamItems.map((item) => {
+                        const { block } = item;
+                        const cat = getCategoryMeta(block.category);
+                        const isClass = block.kind === 'class';
+                        const isDone = Boolean(block.completed);
+                        const minHeightPx = Math.max(64, Math.min(180, Math.round(block.durationMin * 0.85)));
+                        const isNowInsideBlock =
+                          isSelectedToday && nowMinutes >= block.startMin && nowMinutes < block.endMin;
+
+                        return (
+                          <div key={block.id} className="relative pl-7 sm:pl-9">
+                            {/* Colored Node Indicator on Spine */}
+                            <span
+                              className="w-3 h-3 rounded-full absolute left-[11px] sm:left-[19px] top-5 border-2"
+                              style={{
+                                backgroundColor: isDone ? 'var(--status-ok)' : cat.color,
+                                borderColor: 'var(--bg-surface)',
+                                boxShadow: isNowInsideBlock ? `0 0 10px ${cat.color}` : undefined,
+                              }}
+                            />
+
+                            <div
+                              className="rounded-xl border p-3.5 sm:p-4 transition flex flex-col justify-between gap-2 min-w-0"
+                              style={{
+                                minHeight: `${minHeightPx}px`,
+                                backgroundColor: isClass ? cat.bgSoft : 'var(--bg-canvas)',
+                                borderTopColor: isNowInsideBlock ? cat.color : isClass ? cat.borderSoft : 'var(--border-hairline)',
+                                borderRightColor: isNowInsideBlock ? cat.color : isClass ? cat.borderSoft : 'var(--border-hairline)',
+                                borderBottomColor: isNowInsideBlock ? cat.color : isClass ? cat.borderSoft : 'var(--border-hairline)',
+                                borderLeftWidth: '4px',
+                                borderLeftColor: cat.color,
+                                opacity: isDone ? 0.68 : 1,
+                              }}
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                  {!isClass ? (
+                                    <button
+                                      type="button"
+                                      role="checkbox"
+                                      aria-checked={isDone}
+                                      aria-label={`Mark "${block.title}" as ${isDone ? 'incomplete' : 'complete'}`}
+                                      onClick={() => toggleTaskCompleted(block.sourceId)}
+                                      className="mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition"
+                                      style={{
+                                        backgroundColor: isDone ? 'var(--status-ok)' : 'transparent',
+                                        borderColor: isDone ? 'var(--status-ok)' : cat.color,
+                                        color: '#09090B',
+                                      }}
+                                    >
+                                      {isDone && (
+                                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                                          <polyline points="20 6 9 17 4 12" />
+                                        </svg>
+                                      )}
+                                    </button>
+                                  ) : (
+                                    <span
+                                      className="mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono uppercase font-bold shrink-0"
+                                      style={{ backgroundColor: cat.color, color: '#09090B' }}
+                                    >
+                                      CLASS
+                                    </span>
+                                  )}
+
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span
+                                        onClick={() => openEditBlock(block)}
+                                        className={`text-sm font-semibold cursor-pointer hover:underline break-words ${
+                                          isDone ? 'line-through opacity-75' : ''
+                                        }`}
+                                      >
+                                        {block.title}
+                                      </span>
+                                      <span
+                                        className="px-2 py-0.2 rounded text-[10px] font-mono border"
+                                        style={{
+                                          color: cat.color,
+                                          borderColor: cat.borderSoft,
+                                          backgroundColor: 'var(--bg-surface)',
+                                        }}
+                                      >
+                                        {cat.label}
+                                      </span>
+                                      {isNowInsideBlock && (
+                                        <span
+                                          className="px-1.5 py-0.2 rounded text-[9px] font-mono uppercase font-bold"
+                                          style={{ backgroundColor: '#10B981', color: '#09090B' }}
+                                        >
+                                          ACTIVE NOW
+                                        </span>
+                                      )}
+                                    </div>
+
+                                    <div className="font-mono text-[11px] tabular-nums mt-1 flex flex-wrap items-center gap-2" style={{ color: 'var(--ink-secondary)' }}>
+                                      <span>
+                                        {formatTime12h(block.startTime)} – {formatTime12h(block.endTime)}
+                                      </span>
+                                      <span>&bull;</span>
+                                      <span>{formatDurationCompact(block.durationMin)}</span>
+                                      {block.roomOrNote && (
+                                        <>
+                                          <span>&bull;</span>
+                                          <span>{block.roomOrNote}</span>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditBlock(block)}
+                                    className="arch-btn-ghost px-2 py-1 rounded text-[10px] font-mono"
+                                  >
+                                    Edit
+                                  </button>
+                                  {isClass ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => skipClassOnDate(block.sourceId, selectedDateKey)}
+                                      className="arch-btn-ghost px-2 py-1 rounded text-[10px] font-mono"
+                                      title="Skip this recurring class for this date only"
+                                    >
+                                      Skip Today
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => deleteTaskDirect(block.sourceId)}
+                                      className="arch-btn-ghost px-2 py-1 rounded text-[10px] font-mono"
+                                      style={{ color: 'var(--status-err)' }}
+                                    >
+                                      Delete
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Right Panel: In-Between Free Gaps */}
+                <div className="xl:col-span-4 arch-panel rounded-xl p-4 space-y-3 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border-hairline)' }}>
+                    <div className="min-w-0">
+                      <span className="font-mono text-[10px] uppercase tracking-widest block" style={{ color: 'var(--ink-muted)' }}>
+                        IN-BETWEEN FREE GAPS
+                      </span>
+                      <h3 className="text-sm font-mono font-semibold mt-0.5 truncate" style={{ color: 'var(--status-ok)' }}>
+                        {activeDaySummary.freeSummaryLabel}
+                      </h3>
+                    </div>
+                    <span
+                      className="px-2 py-0.5 rounded text-[10px] font-mono border tabular-nums"
+                      style={{ borderColor: 'var(--border-hairline)', color: 'var(--ink-secondary)' }}
+                    >
+                      {activeDaySummary.gaps.length} {activeDaySummary.gaps.length === 1 ? 'gap' : 'gaps'}
+                    </span>
+                  </div>
+
+                  {activeDaySummary.gaps.length === 0 ? (
+                    <div
+                      className="p-5 rounded-xl border border-dashed text-center space-y-1"
+                      style={{ borderColor: 'var(--border-elevated)', backgroundColor: 'var(--bg-canvas)' }}
+                    >
+                      <div className="font-mono text-xs font-semibold" style={{ color: 'var(--ink-secondary)' }}>
+                        Fully booked
+                      </div>
+                      <p className="text-[11px] font-mono" style={{ color: 'var(--ink-muted)' }}>
+                        No open free-time gaps remain within waking hours.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {activeDaySummary.gaps.map((gap, idx) => {
+                        const isNowInGap =
+                          isSelectedToday && nowMinutes >= gap.startMin && nowMinutes < gap.endMin;
+                        return (
+                          <div
+                            key={`gap-card-${gap.startMin}-${idx}`}
+                            className="rounded-lg border p-2.5 flex items-center justify-between gap-2 transition"
+                            style={{
+                              backgroundColor: 'var(--bg-canvas)',
+                              borderColor: isNowInGap ? 'rgba(16, 185, 129, 0.5)' : 'var(--border-hairline)',
+                            }}
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div
+                                className="font-mono text-[11px] tabular-nums flex flex-wrap items-center gap-1.5"
+                                style={{ color: 'var(--ink-secondary)' }}
+                              >
+                                <span>
+                                  {formatTime12h(gap.startTime)} – {formatTime12h(gap.endTime)}
                                 </span>
-                                <span
-                                  className="px-2 py-0.2 rounded text-[10px] font-mono border"
-                                  style={{
-                                    color: cat.color,
-                                    borderColor: cat.borderSoft,
-                                    backgroundColor: 'var(--bg-surface)',
-                                  }}
-                                >
-                                  {cat.label}
-                                </span>
-                                {isNowInsideBlock && (
+                                {isNowInGap && (
                                   <span
                                     className="px-1.5 py-0.2 rounded text-[9px] font-mono uppercase font-bold"
                                     style={{ backgroundColor: '#10B981', color: '#09090B' }}
                                   >
-                                    ACTIVE NOW
+                                    NOW
                                   </span>
                                 )}
                               </div>
-
-                              <div className="font-mono text-[11px] tabular-nums mt-1 flex flex-wrap items-center gap-2" style={{ color: 'var(--ink-secondary)' }}>
-                                <span>
-                                  {formatTime12h(block.startTime)} – {formatTime12h(block.endTime)}
+                              <div>
+                                <span
+                                  className="inline-block px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border"
+                                  style={{
+                                    color: 'var(--status-ok)',
+                                    borderColor: 'rgba(16, 185, 129, 0.35)',
+                                    backgroundColor: 'rgba(16, 185, 129, 0.08)',
+                                  }}
+                                >
+                                  {gap.label.replace(/\s*•\s*\+\s*Add$/i, '')}
                                 </span>
-                                <span>&bull;</span>
-                                <span>{formatDurationCompact(block.durationMin)}</span>
-                                {block.roomOrNote && (
-                                  <>
-                                    <span>&bull;</span>
-                                    <span>{block.roomOrNote}</span>
-                                  </>
-                                )}
                               </div>
                             </div>
-                          </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
-                              onClick={() => openEditBlock(block)}
-                              className="arch-btn-ghost px-2 py-1 rounded text-[10px] font-mono"
+                              onClick={() =>
+                                openQuickAdd({
+                                  kind: 'task',
+                                  dateKey: selectedDateKey,
+                                  startTime: gap.startTime,
+                                  durationMin: Math.min(60, gap.durationMin),
+                                  gapMaxMin: gap.durationMin,
+                                })
+                              }
+                              className="arch-btn-ghost px-2.5 py-1.5 rounded text-[11px] font-mono font-semibold sm:shrink-0"
+                              style={{ color: 'var(--status-ok)', borderColor: 'rgba(16, 185, 129, 0.35)' }}
                             >
-                              Edit
+                              + Slot
                             </button>
-                            {isClass ? (
-                              <button
-                                type="button"
-                                onClick={() => skipClassOnDate(block.sourceId, selectedDateKey)}
-                                className="arch-btn-ghost px-2 py-1 rounded text-[10px] font-mono"
-                                title="Skip this recurring class for this date only"
-                              >
-                                Skip Today
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => deleteTaskDirect(block.sourceId)}
-                                className="arch-btn-ghost px-2 py-1 rounded text-[10px] font-mono"
-                                style={{ color: 'var(--status-err)' }}
-                              >
-                                Delete
-                              </button>
-                            )}
                           </div>
-                        </div>
-                      </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* ==================== VIEW 2: WEEK VIEW (7-COLUMN AVAILABILITY) ==================== */}
           {viewMode === 'week' && (
@@ -1458,14 +1520,14 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
 
           {/* ==================== VIEW 3: MONTH VIEW (WORKLOAD DENSITY & FREE DAYS) ==================== */}
           {viewMode === 'month' && (
-            <div className="arch-panel rounded-xl p-4 sm:p-5 space-y-4">
+            <div className="arch-panel rounded-xl p-3 sm:p-5 space-y-4 min-w-0 overflow-hidden">
               {/* Selected Date Inspector Bar in Month View */}
               <div
-                className="p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3"
+                className="p-3 sm:p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 min-w-0"
                 style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-elevated)' }}
               >
-                <div className="space-y-0.5">
-                  <div className="font-mono text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>
+                <div className="space-y-0.5 min-w-0">
+                  <div className="font-mono text-[10px] uppercase truncate" style={{ color: 'var(--ink-muted)' }}>
                     EDITING SELECTED DATE // {selectedDateKey}
                   </div>
                   <div className="text-xs font-mono">
@@ -1474,59 +1536,63 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-1.5 w-full sm:w-auto">
                   {DAY_STATUS_OPTIONS.map((opt) => {
                     const active = activeDaySummary.statusOverride === opt.id;
+                    const shortOptLabel =
+                      opt.id === 'free' ? 'Free' : opt.id === 'holiday' ? 'Holiday' : 'Focus';
                     return (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => setDayStatusOverride(selectedDateKey, active ? null : opt.id)}
-                        className="px-2.5 py-1 rounded text-[10px] font-mono border transition"
+                        className="px-2 sm:px-2.5 py-1.5 sm:py-1 rounded text-[10px] font-mono border transition truncate text-center"
                         style={{
                           borderColor: active ? opt.color : 'var(--border-hairline)',
                           color: active ? opt.color : 'var(--ink-secondary)',
                           backgroundColor: active ? 'var(--bg-elevated)' : 'var(--bg-surface)',
                         }}
                       >
-                        {active ? `✓ ${opt.label}` : opt.label}
+                        <span className="sm:hidden">{active ? `✓ ${shortOptLabel}` : shortOptLabel}</span>
+                        <span className="hidden sm:inline">{active ? `✓ ${opt.label}` : opt.label}</span>
                       </button>
                     );
                   })}
                   <button
                     type="button"
                     onClick={() => openQuickAdd({ dateKey: selectedDateKey })}
-                    className="arch-btn-ghost px-2.5 py-1 rounded text-[10px] font-mono"
+                    className="arch-btn-ghost px-2 sm:px-2.5 py-1.5 sm:py-1 rounded text-[10px] font-mono text-center"
                   >
                     + Add Task
                   </button>
                   <button
                     type="button"
                     onClick={() => setViewMode('day')}
-                    className="arch-btn-primary px-3 py-1 rounded text-[10px] font-mono"
+                    className="col-span-2 sm:col-span-1 arch-btn-primary px-2.5 sm:px-3 py-1.5 sm:py-1 rounded text-[10px] font-mono text-center"
                   >
-                    Open Timeline &rarr;
+                    <span className="sm:hidden">Timeline &rarr;</span>
+                    <span className="hidden sm:inline">Open Timeline &rarr;</span>
                   </button>
                 </div>
               </div>
 
               {/* Weekday Headers */}
-              <div className="grid grid-cols-7 gap-1.5 text-center font-mono text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>
+              <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center font-mono text-[9px] sm:text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>
                 {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((d) => (
-                  <div key={d} className="py-1">
+                  <div key={d} className="py-1 min-w-0 truncate">
                     {d}
                   </div>
                 ))}
               </div>
 
               {/* Calendar Month Grid */}
-              <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+              <div className="grid grid-cols-7 gap-1 sm:gap-2">
                 {monthCells.map((cell, idx) => {
                   if (!cell) {
                     return (
                       <div
                         key={`m-empty-${idx}`}
-                        className="min-h-[88px] rounded-lg border opacity-20"
+                        className="min-h-[58px] sm:min-h-[88px] min-w-0 rounded-lg border opacity-20"
                         style={{ backgroundColor: 'var(--bg-canvas)' }}
                       />
                     );
@@ -1538,6 +1604,13 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                   const statusMeta = getDayStatusMeta(summary.statusOverride);
                   const isCompletelyFree = summary.density === 'free';
                   const isLightDay = summary.density === 'light';
+                  const compactStatusCode = statusMeta
+                    ? statusMeta.id === 'free'
+                      ? 'FREE'
+                      : statusMeta.id === 'holiday'
+                      ? 'HOL'
+                      : 'FOC'
+                    : null;
 
                   return (
                     <button
@@ -1551,7 +1624,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                         setSelectedDateKey(key);
                         setViewMode('day');
                       }}
-                      className="min-h-[92px] p-2 rounded-lg border text-left transition flex flex-col justify-between"
+                      className="min-h-[58px] sm:min-h-[92px] min-w-0 overflow-hidden p-1 sm:p-2 rounded-lg border text-left transition flex flex-col justify-between"
                       style={{
                         backgroundColor: isCompletelyFree
                           ? 'rgba(16, 185, 129, 0.06)'
@@ -1565,57 +1638,87 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                           : 'var(--border-hairline)',
                       }}
                     >
-                      <div className="flex items-center justify-between w-full">
-                        <span className={`font-mono text-xs tabular-nums ${isToday ? 'font-bold underline' : ''}`}>
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 w-full min-w-0">
+                        <span className={`font-mono text-[11px] sm:text-xs tabular-nums leading-none ${isToday ? 'font-bold underline' : ''}`}>
                           {String(day).padStart(2, '0')}
                         </span>
                         {statusMeta ? (
                           <span
-                            className="px-1 py-0.2 rounded text-[8px] font-mono uppercase font-semibold"
+                            className="px-0.5 sm:px-1 py-0.2 rounded text-[7px] sm:text-[8px] font-mono uppercase font-semibold w-fit max-w-full truncate"
                             style={{ color: statusMeta.color, border: `1px solid ${statusMeta.color}` }}
                           >
-                            {statusMeta.id.toUpperCase()}
+                            <span className="sm:hidden">{compactStatusCode}</span>
+                            <span className="hidden sm:inline">{statusMeta.id.toUpperCase()}</span>
                           </span>
                         ) : isCompletelyFree ? (
                           <span
-                            className="px-1 py-0.2 rounded text-[8px] font-mono uppercase font-semibold"
+                            className="px-0.5 sm:px-1 py-0.2 rounded text-[7px] sm:text-[8px] font-mono uppercase font-semibold w-fit max-w-full truncate"
                             style={{ color: 'var(--status-ok)' }}
                           >
-                            FREE DAY
+                            <span className="sm:hidden">FREE</span>
+                            <span className="hidden sm:inline">FREE DAY</span>
                           </span>
                         ) : isLightDay ? (
                           <span
-                            className="px-1 py-0.2 rounded text-[8px] font-mono uppercase"
+                            className="px-0.5 sm:px-1 py-0.2 rounded text-[7px] sm:text-[8px] font-mono uppercase w-fit max-w-full truncate"
                             style={{ color: '#06B6D4' }}
                           >
-                            LIGHT
+                            <span className="sm:hidden">LGT</span>
+                            <span className="hidden sm:inline">LIGHT</span>
                           </span>
                         ) : null}
                       </div>
 
-                      {/* Preview up to 2 scheduled items */}
-                      <div className="space-y-0.5 my-1 w-full overflow-hidden">
-                        {summary.blocks.slice(0, 2).map((b) => {
-                          const cat = getCategoryMeta(b.category);
-                          return (
-                            <div
-                              key={b.id}
-                              className="truncate text-[9px] font-mono px-1 py-0.2 rounded"
-                              style={{ backgroundColor: cat.bgSoft, color: 'var(--ink-primary)' }}
-                            >
-                              {b.title}
-                            </div>
-                          );
-                        })}
-                        {summary.blocks.length > 2 && (
-                          <div className="text-[8px] font-mono opacity-65">
-                            +{summary.blocks.length - 2} more
+                      {/* Preview up to 2 scheduled items (dots on < sm, event chips on sm+) */}
+                      {summary.blocks.length > 0 && (
+                        <>
+                          <div className="flex sm:hidden items-center gap-0.5 my-0.5 w-full overflow-hidden">
+                            {summary.blocks.slice(0, 3).map((b) => {
+                              const cat = getCategoryMeta(b.category);
+                              return (
+                                <span
+                                  key={`dot-${b.id}`}
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: cat.color }}
+                                />
+                              );
+                            })}
+                            {summary.blocks.length > 3 && (
+                              <span className="text-[7px] font-mono opacity-65 leading-none">+</span>
+                            )}
                           </div>
-                        )}
-                      </div>
 
-                      <div className="flex items-center justify-between w-full font-mono text-[9px] tabular-nums opacity-75">
-                        <span>{summary.freeSummaryLabel}</span>
+                          <div className="hidden sm:block space-y-0.5 my-1 w-full overflow-hidden">
+                            {summary.blocks.slice(0, 2).map((b) => {
+                              const cat = getCategoryMeta(b.category);
+                              return (
+                                <div
+                                  key={b.id}
+                                  className="truncate text-[9px] font-mono px-1 py-0.2 rounded"
+                                  style={{ backgroundColor: cat.bgSoft, color: 'var(--ink-primary)' }}
+                                >
+                                  {b.title}
+                                </div>
+                              );
+                            })}
+                            {summary.blocks.length > 2 && (
+                              <div className="text-[8px] font-mono opacity-65">
+                                +{summary.blocks.length - 2} more
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      )}
+
+                      <div className="flex items-center justify-between w-full min-w-0 font-mono text-[8px] sm:text-[9px] tabular-nums opacity-75">
+                        <span className="sm:hidden min-w-0 truncate">
+                          {summary.busyMinutes === 0
+                            ? 'All free'
+                            : summary.freeMinutes <= 0
+                            ? 'Full'
+                            : formatDurationCompact(summary.freeMinutes)}
+                        </span>
+                        <span className="hidden sm:inline min-w-0 truncate">{summary.freeSummaryLabel}</span>
                       </div>
                     </button>
                   );
@@ -1628,13 +1731,13 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
         {/* 4. RIGHT SIDEBAR IN DAYFLOW: + NEW EXAM / ASSIGNMENT (AS IN IMAGE 1) & INBOX */}
         {inboxOpen && (
           <div
-            className="lg:col-span-4 xl:col-span-3 arch-panel rounded-xl p-4 sm:p-5 space-y-4"
+            className="lg:col-span-4 xl:col-span-3 arch-panel rounded-xl p-4 sm:p-5 space-y-3 min-w-0"
             data-testid="dayflow-right-slidebar"
           >
             {/* Segmented Slide-Bar Switcher: Exams & Submissions vs. Inbox */}
             <div className="space-y-2.5 border-b pb-3" style={{ borderColor: 'var(--border-hairline)' }}>
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[10px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
+                <span className="font-mono text-[10px] uppercase tracking-widest min-w-0 truncate" style={{ color: 'var(--ink-muted)' }}>
                   {rightSlideTab === 'submissions'
                     ? 'CLOSEST WINDOW // EXAMS & SUBMISSIONS'
                     : 'UNSCHEDULED BACKLOG // INBOX'}
@@ -1642,7 +1745,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setInboxOpen(false)}
-                  className="arch-btn-ghost px-2 py-0.5 rounded text-[10px] font-mono"
+                  className="arch-btn-ghost px-2 py-0.5 rounded text-[10px] font-mono shrink-0"
                 >
                   Slide Out &rarr;
                 </button>
@@ -1680,172 +1783,213 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
             </div>
 
             {rightSlideTab === 'submissions' ? (
-              <div className="space-y-4">
-                {/* Add / Modify Exam or Assignment Submission Form */}
-                <form
-                  onSubmit={handleSaveSubmission}
-                  className="space-y-2.5 p-3 rounded-lg border"
-                  style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
-                  data-testid="dayflow-submission-form"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] uppercase font-semibold" style={{ color: editingSubmId ? '#F59E0B' : 'var(--ink-secondary)' }}>
-                      {editingSubmId ? 'MODIFY EXAM / SUBMISSION' : '+ NEW EXAM / ASSIGNMENT'}
-                    </span>
-                    {editingSubmId && (
+              <div className="space-y-3">
+                {/* 1-Click Collapsible Form Toggle Bar */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>
+                    {sortedSubmissions.length} queued
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="subm-form-toggle-btn"
+                    aria-expanded={submFormOpen || Boolean(editingSubmId)}
+                    onClick={() => {
+                      clickSound(780, 10);
+                      if (editingSubmId) {
+                        resetSubmissionForm();
+                      } else {
+                        setSubmFormOpen((prev) => !prev);
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold transition ${
+                      submFormOpen || editingSubmId ? 'arch-btn-ghost' : 'arch-btn-primary'
+                    }`}
+                  >
+                    {editingSubmId
+                      ? 'Cancel Edit'
+                      : submFormOpen
+                      ? 'Close Form'
+                      : '+ New Exam / Submission'}
+                  </button>
+                </div>
+
+                {/* Add / Modify Exam or Assignment Submission Form (Collapsed by Default) */}
+                {(submFormOpen || Boolean(editingSubmId)) && (
+                  <form
+                    onSubmit={handleSaveSubmission}
+                    className="space-y-2 p-2.5 rounded-lg border"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
+                    data-testid="dayflow-submission-form"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] uppercase font-semibold" style={{ color: editingSubmId ? '#F59E0B' : 'var(--ink-secondary)' }}>
+                        {editingSubmId ? 'MODIFY EXAM / SUBMISSION' : '+ NEW EXAM / ASSIGNMENT'}
+                      </span>
                       <button
                         type="button"
                         onClick={resetSubmissionForm}
                         className="font-mono text-[10px] underline"
                         style={{ color: 'var(--ink-muted)' }}
                       >
-                        Cancel Edit
+                        {editingSubmId ? 'Cancel Edit' : 'Hide'}
                       </button>
-                    )}
-                  </div>
+                    </div>
 
-                  <input
-                    type="text"
-                    data-testid="subm-title-input"
-                    value={submTitle}
-                    onChange={(e) => setSubmTitle(e.target.value)}
-                    placeholder="Title (e.g. OS Lab Record / DBMS Mid-Sem)..."
-                    className="w-full arch-input rounded-md px-3 py-1.5 text-xs font-mono"
-                  />
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      data-testid="subm-kind-select"
-                      value={submKind}
-                      onChange={(e) => setSubmKind(e.target.value as SubmissionKind)}
-                      aria-label="Submission or exam type"
-                      className="arch-input rounded-md px-2 py-1.5 text-[11px] font-mono"
-                    >
-                      {SUBMISSION_KINDS.map((k) => (
-                        <option key={k.id} value={k.id}>
-                          {k.shortBadge}
-                        </option>
-                      ))}
-                    </select>
                     <input
                       type="text"
-                      data-testid="subm-subject-input"
-                      value={submSubject}
-                      onChange={(e) => setSubmSubject(e.target.value)}
-                      placeholder="Course (e.g. CS-301)"
-                      className="arch-input rounded-md px-2.5 py-1.5 text-[11px] font-mono"
+                      data-testid="subm-title-input"
+                      value={submTitle}
+                      onChange={(e) => setSubmTitle(e.target.value)}
+                      placeholder="Title (e.g. OS Lab Record / DBMS Mid-Sem)..."
+                      className="w-full arch-input rounded-md px-3 py-1.5 text-xs font-mono"
                     />
-                  </div>
 
-                  {/* Given Date & Deadline Date */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block font-mono text-[9px] uppercase mb-0.5" style={{ color: 'var(--ink-muted)' }}>
-                        Given Date
-                      </label>
-                      <input
-                        type="date"
-                        data-testid="subm-given-date"
-                        value={submGivenDate}
-                        onChange={(e) => setSubmGivenDate(e.target.value)}
-                        className="w-full arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-mono text-[9px] uppercase mb-0.5" style={{ color: '#F59E0B' }}>
-                        Deadline Date
-                      </label>
-                      <input
-                        type="date"
-                        data-testid="subm-due-date"
-                        value={submDueDate}
-                        onChange={(e) => setSubmDueDate(e.target.value)}
-                        className="w-full arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Deadline Time & Duration */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block font-mono text-[9px] uppercase mb-0.5" style={{ color: 'var(--ink-muted)' }}>
-                        Deadline / Exam Time
-                      </label>
-                      <input
-                        type="time"
-                        data-testid="subm-due-time"
-                        value={submDueTime}
-                        onChange={(e) => setSubmDueTime(e.target.value)}
-                        className="w-full arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-mono text-[9px] uppercase mb-0.5" style={{ color: 'var(--ink-muted)' }}>
-                        Block Duration
-                      </label>
+                    <div className="grid grid-cols-2 gap-2">
                       <select
-                        value={submDuration}
-                        onChange={(e) => setSubmDuration(Number(e.target.value))}
-                        className="w-full arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
+                        data-testid="subm-kind-select"
+                        value={submKind}
+                        onChange={(e) => setSubmKind(e.target.value as SubmissionKind)}
+                        aria-label="Submission or exam type"
+                        className="w-full min-w-0 arch-input rounded-md px-2 py-1.5 text-[11px] font-mono"
                       >
-                        {DURATION_PRESETS.map((p) => (
-                          <option key={p.min} value={p.min}>
-                            {p.label}
+                        {SUBMISSION_KINDS.map((k) => (
+                          <option key={k.id} value={k.id}>
+                            {k.shortBadge}
                           </option>
                         ))}
                       </select>
+                      <input
+                        type="text"
+                        data-testid="subm-subject-input"
+                        value={submSubject}
+                        onChange={(e) => setSubmSubject(e.target.value)}
+                        placeholder="Course (e.g. CS-301)"
+                        className="w-full min-w-0 arch-input rounded-md px-2.5 py-1.5 text-[11px] font-mono"
+                      />
                     </div>
-                  </div>
 
-                  <input
-                    type="text"
-                    value={submNote}
-                    onChange={(e) => setSubmNote(e.target.value)}
-                    placeholder="Notes / syllabus / portal link (optional)..."
-                    className="w-full arch-input rounded-md px-2.5 py-1.5 text-[11px] font-mono"
-                  />
+                    {/* Given Date & Deadline Date */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="min-w-0">
+                        <label className="block font-mono text-[9px] uppercase mb-0.5" style={{ color: 'var(--ink-muted)' }}>
+                          Given Date
+                        </label>
+                        <input
+                          type="date"
+                          data-testid="subm-given-date"
+                          value={submGivenDate}
+                          onChange={(e) => setSubmGivenDate(e.target.value)}
+                          className="w-full min-w-0 arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="block font-mono text-[9px] uppercase mb-0.5" style={{ color: '#F59E0B' }}>
+                          Deadline Date
+                        </label>
+                        <input
+                          type="date"
+                          data-testid="subm-due-date"
+                          value={submDueDate}
+                          onChange={(e) => setSubmDueDate(e.target.value)}
+                          className="w-full min-w-0 arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
+                        />
+                      </div>
+                    </div>
 
-                  <label className="flex items-center gap-2 cursor-pointer font-mono text-[10px]" style={{ color: 'var(--ink-secondary)' }}>
+                    {/* Deadline Time & Duration */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="min-w-0">
+                        <label className="block font-mono text-[9px] uppercase mb-0.5" style={{ color: 'var(--ink-muted)' }}>
+                          Deadline / Exam Time
+                        </label>
+                        <input
+                          type="time"
+                          data-testid="subm-due-time"
+                          value={submDueTime}
+                          onChange={(e) => setSubmDueTime(e.target.value)}
+                          className="w-full min-w-0 arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="block font-mono text-[9px] uppercase mb-0.5" style={{ color: 'var(--ink-muted)' }}>
+                          Block Duration
+                        </label>
+                        <select
+                          value={submDuration}
+                          onChange={(e) => setSubmDuration(Number(e.target.value))}
+                          className="w-full min-w-0 arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
+                        >
+                          {DURATION_PRESETS.map((p) => (
+                            <option key={p.min} value={p.min}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
                     <input
-                      type="checkbox"
-                      checked={submAutoSchedule}
-                      onChange={(e) => setSubmAutoSchedule(e.target.checked)}
-                      className="w-3.5 h-3.5 rounded cursor-pointer accent-current"
+                      type="text"
+                      value={submNote}
+                      onChange={(e) => setSubmNote(e.target.value)}
+                      placeholder="Notes / syllabus / portal link (optional)..."
+                      className="w-full arch-input rounded-md px-2.5 py-1.5 text-[11px] font-mono"
                     />
-                    <span>Auto-add to Dayflow schedule &amp; Today radar</span>
-                  </label>
 
-                  <button
-                    type="submit"
-                    data-testid="subm-submit-btn"
-                    className="w-full arch-btn-primary py-2 rounded-md text-xs font-mono font-semibold"
-                  >
-                    {editingSubmId ? 'Save Modified Deadline & Sync' : '+ Add to Schedule & Today Queue'}
-                  </button>
-                </form>
+                    <label className="flex items-center gap-2 cursor-pointer font-mono text-[10px]" style={{ color: 'var(--ink-secondary)' }}>
+                      <input
+                        type="checkbox"
+                        checked={submAutoSchedule}
+                        onChange={(e) => setSubmAutoSchedule(e.target.checked)}
+                        className="w-3.5 h-3.5 rounded cursor-pointer accent-current"
+                      />
+                      <span>Auto-add to Dayflow schedule &amp; Today radar</span>
+                    </label>
+
+                    <button
+                      type="submit"
+                      data-testid="subm-submit-btn"
+                      className="w-full arch-btn-primary py-2 rounded-md text-xs font-mono font-semibold"
+                    >
+                      {editingSubmId ? 'Save Modified Deadline & Sync' : '+ Add to Schedule & Today Queue'}
+                    </button>
+                  </form>
+                )}
 
                 {/* Closest-Window Priority List */}
                 {sortedSubmissions.length === 0 ? (
                   <div
-                    className="p-4 rounded-lg border border-dashed text-center space-y-1"
+                    className="p-3.5 rounded-lg border border-dashed text-center space-y-2"
                     style={{ borderColor: 'var(--border-elevated)' }}
                   >
                     <div className="font-mono text-xs" style={{ color: 'var(--ink-muted)' }}>
                       NO EXAMS OR SUBMISSIONS QUEUED
                     </div>
                     <p className="text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                      Add assignments, labs, or exams above. They automatically rank by closest deadline window, slot into your Dayflow schedule, and pop up in your Today module.
+                      Track assignments, labs, or exams ranked by closest deadline window.
                     </p>
+                    {!submFormOpen && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clickSound(780, 10);
+                          setSubmFormOpen(true);
+                        }}
+                        className="arch-btn-ghost px-3 py-1 rounded text-[11px] font-mono font-semibold"
+                      >
+                        + New Exam / Submission
+                      </button>
+                    )}
                   </div>
                 ) : (
-                  <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1" data-testid="dayflow-submissions-list">
+                  <div className="space-y-1.5 max-h-[320px] overflow-y-auto pr-1" data-testid="dayflow-submissions-list">
                     {sortedSubmissions.map((sub) => {
                       const win = getSubmissionWindowTelemetry(sub, todayKey, nowMinutes);
                       return (
                         <div
                           key={sub.id}
                           data-testid="dayflow-submission-card"
-                          className="p-3 rounded-lg border space-y-2 transition"
+                          className="p-2.5 rounded-lg border space-y-1.5 transition"
                           style={{
                             backgroundColor: 'var(--bg-canvas)',
                             borderTopColor: editingSubmId === sub.id ? '#F59E0B' : 'var(--border-hairline)',
@@ -1922,7 +2066,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                           </div>
 
                           {/* Actions: Slot Prep in Free Gap | Modify | Delete */}
-                          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
                             {!sub.completed ? (
                               <button
                                 type="button"

@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FLUX-OS: Personal Operating System, Local-First</title>
   <meta name="description"
-    content="Single-file, offline-first personal OS for studies, habits, money, focus, and projects." />
+    content="Single-file, offline-first personal OS for studies, Dayflow scheduling, spaced revision, focus audio, and life balance." />
   <link rel="icon" type="image/png" href="./icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1873,7 +1873,7 @@
           </svg>
         </span>
         <span class="navbar__title">FLUX</span>
-        <span class="navbar__ver">v3.8.0</span>
+        <span class="navbar__ver">v3.9.0</span>
       </a>
 
       <nav class="navbar__links" aria-label="Primary Navigation">
@@ -1897,8 +1897,7 @@
            ==================================================================== -->
       <section class="hero" aria-labelledby="hero-h1">
         <h1 id="hero-h1">Your whole life, one keyboard away.</h1>
-        <p class="hero__sub">Single-file, offline-first personal OS for your studies, habits, money, focus, and
-          projects.</p>
+        <p class="hero__sub">Single-file, offline-first personal OS for your studies, Dayflow schedule, spaced revision, focus audio, and life balance.</p>
 
         <div class="hero__cta">
           <button type="button" class="btn-light" id="hero-install-btn">
@@ -1912,7 +1911,7 @@
         </div>
 
         <div class="hero__meta-row">
-          <span class="chip">v3.6.0</span>
+          <span class="chip">v3.9.0</span>
           <span class="chip">~950 KB single bundle</span>
           <span class="chip">Offline PWA</span>
           <span class="chip">₹0 cost</span>
@@ -1971,12 +1970,14 @@
                         <span class="mono-stat">⌘K</span>
                       </div>
                       <div class="mock-nav-item is-active"><span>01 Today &amp; Exec</span><span class="mono-stat">1</span></div>
-                      <div class="mock-nav-item"><span>04 Dayflow</span><span class="mono-stat">2</span></div>
-                      <div class="mock-nav-item"><span>02 Academy &amp; Vault</span><span class="mono-stat">3</span></div>
-                      <div class="mock-nav-item"><span>05 Focus &amp; Blockit</span><span class="mono-stat">4</span></div>
-                      <div class="mock-nav-item"><span>06B Canvas</span><span class="mono-stat">5</span></div>
-                      <div class="mock-nav-item"><span>08 Pulse &amp; Bio</span><span class="mono-stat">6</span></div>
-                      <div class="mock-nav-item"><span>14 System Core</span><span class="mono-stat">PIN</span></div>
+                      <div class="mock-nav-item"><span>02 Dayflow</span><span class="mono-stat">2</span></div>
+                      <div class="mock-nav-item"><span>03 Academy</span><span class="mono-stat">3</span></div>
+                      <div class="mock-nav-item"><span>04 Study Vault</span><span class="mono-stat">4</span></div>
+                      <div class="mock-nav-item"><span>05 Missions</span><span class="mono-stat">5</span></div>
+                      <div class="mock-nav-item"><span>06 Focus &amp; Audio</span><span class="mono-stat">6</span></div>
+                      <div class="mock-nav-item"><span>07 Canvas</span><span class="mono-stat">7</span></div>
+                      <div class="mock-nav-item"><span>08 Life Wheel</span><span class="mono-stat">8</span></div>
+                      <div class="mock-nav-item"><span>09 System Core</span><span class="mono-stat">PIN</span></div>
                     </div>
                     <div class="label-muted" style="padding:8px;border-radius:8px;background:var(--surface-panel);">
                       Background Audio: Off
@@ -2336,11 +2337,11 @@
               </div>
             </article>
 
-            <!-- Card 5: Bio-State 40Hz Gamma & NSDR -->
+            <!-- Card 5: Compact Focus Audio Console (Pink, Brown, White, 40Hz Binaural) -->
             <article class="bento-card bento-card--third">
               <div class="bento-card__top">
-                <h3 class="bento-card__title">Bio-State Lab &amp; 40Hz Audio</h3>
-                <p class="bento-card__blurb">Synthesizes 40Hz Gamma binaural audio with a 4-4-6 NSDR breathing guide.
+                <h3 class="bento-card__title">4-Channel Focus Audio Console</h3>
+                <p class="bento-card__blurb">Zero-latency Web Audio synthesizer with Pink, Brown, White Noise, and 40Hz Binaural channels.
                 </p>
               </div>
 
@@ -2348,16 +2349,16 @@
                 <div style="display:flex;gap:4px;flex-wrap:wrap;" id="audio-pills">
                   <button type="button" class="hw-tab" aria-selected="true" data-track="40Hz Gamma Binaural">40Hz
                     Gamma</button>
-                  <button type="button" class="hw-tab" data-track="Pink Noise Filter">Pink</button>
+                  <button type="button" class="hw-tab" data-track="Pink Noise (1/f)">Pink</button>
                   <button type="button" class="hw-tab" data-track="Brown Noise Deep">Brown</button>
-                  <button type="button" class="hw-tab" data-track="NSDR Guided">NSDR</button>
+                  <button type="button" class="hw-tab" data-track="White Noise Mask">White</button>
                 </div>
                 <div class="nsdr-row">
-                  <div class="nsdr-orb">4-4-6</div>
+                  <div class="nsdr-orb">40Hz</div>
                   <div>
                     <div style="font:500 13px/1.3 var(--font);color:var(--fg);" id="track-label">Track: 40Hz Gamma
                       Binaural</div>
-                    <div class="label-muted" style="margin-top:4px;">4s Inhale, 4s Hold, 6s Exhale</div>
+                    <div class="label-muted" style="margin-top:4px;">Web Audio API • Sleep Timer &amp; Gain</div>
                   </div>
                 </div>
               </div>
@@ -2432,9 +2433,11 @@
               <button type="button" class="keycap" data-num="1"><span>1</span><small>Today</small></button>
               <button type="button" class="keycap" data-num="2"><span>2</span><small>Dayflow</small></button>
               <button type="button" class="keycap" data-num="3"><span>3</span><small>Academy</small></button>
-              <button type="button" class="keycap" data-num="4"><span>4</span><small>Focus</small></button>
-              <button type="button" class="keycap" data-num="5"><span>5</span><small>Canvas</small></button>
-              <button type="button" class="keycap" data-num="6"><span>6</span><small>Pulse</small></button>
+              <button type="button" class="keycap" data-num="4"><span>4</span><small>Vault</small></button>
+              <button type="button" class="keycap" data-num="5"><span>5</span><small>Missions</small></button>
+              <button type="button" class="keycap" data-num="6"><span>6</span><small>Focus</small></button>
+              <button type="button" class="keycap" data-num="7"><span>7</span><small>Canvas</small></button>
+              <button type="button" class="keycap" data-num="8"><span>8</span><small>Life</small></button>
               <button type="button" class="keycap" data-key="slash"><span>/</span><small>Search</small></button>
               <button type="button" class="keycap" data-key="esc"><span>Esc</span><small>Close</small></button>
               <button type="button" class="keycap" data-key="pin"><span>PIN</span><small>Core</small></button>
@@ -2450,28 +2453,27 @@
             <div class="mod-col">
               <div class="mod-col__title">Daily Command</div>
               <div class="mod-chip" data-mod="1"><span>01 Today &amp; Exec Lab</span><span class="mono-stat">1</span></div>
-              <div class="mod-chip" data-mod="2"><span>04 Dayflow</span><span class="mono-stat">2</span></div>
+              <div class="mod-chip" data-mod="2"><span>02 Dayflow</span><span class="mono-stat">2</span></div>
               <div class="mod-chip" data-mod="cmdk"><span>Command Palette</span><span class="mono-stat">⌘K</span></div>
             </div>
             <div class="mod-col">
               <div class="mod-col__title">Execution &amp; Study</div>
-              <div class="mod-chip" data-mod="3"><span>02 Academy + Vault</span><span class="mono-stat">3</span></div>
-              <div class="mod-chip"><span>04 Missions</span><span class="mono-stat">HUB</span></div>
-              <div class="mod-chip"><span>06 Project Lab</span><span class="mono-stat">HUB</span></div>
+              <div class="mod-chip" data-mod="3"><span>03 Academy Matrix</span><span class="mono-stat">3</span></div>
+              <div class="mod-chip" data-mod="4"><span>04 Study Vault</span><span class="mono-stat">4</span></div>
+              <div class="mod-chip" data-mod="5"><span>05 Missions</span><span class="mono-stat">5</span></div>
             </div>
             <div class="mod-col">
               <div class="mod-col__title">Focus &amp; Creation</div>
-              <div class="mod-chip" data-mod="4"><span>05 Focus &amp; Blockit Lock</span><span class="mono-stat">4</span></div>
-              <div class="mod-chip" data-mod="5"><span>06B Innovation Canvas</span><span class="mono-stat">5</span></div>
+              <div class="mod-chip" data-mod="6"><span>06 Focus &amp; Blockit Lock</span><span class="mono-stat">6</span></div>
+              <div class="mod-chip" data-mod="7"><span>07 Innovation Canvas</span><span class="mono-stat">7</span></div>
             </div>
             <div class="mod-col">
-              <div class="mod-col__title">Bio-State &amp; Audit</div>
-              <div class="mod-chip" data-mod="6"><span>08 Pulse &amp; Bio-State</span><span class="mono-stat">6</span></div>
-              <div class="mod-chip"><span>Life Wheel &amp; Weeks</span><span class="mono-stat">PULSE</span></div>
+              <div class="mod-col__title">Life Audit</div>
+              <div class="mod-chip" data-mod="8"><span>08 Life Wheel &amp; Weeks</span><span class="mono-stat">8</span></div>
             </div>
             <div class="mod-col">
               <div class="mod-col__title">System</div>
-              <div class="mod-chip" data-mod="pin"><span>14 System Core</span><span class="mono-stat">8-Slot</span>
+              <div class="mod-chip" data-mod="pin"><span>09 System Core</span><span class="mono-stat">8-Slot</span>
               </div>
               <div class="mod-chip" data-mod="voice"><span>Voice HUD (Desktop)</span><span class="mono-stat">^SPC</span></div>
             </div>
@@ -2746,7 +2748,7 @@
               <span style="font:600 15px/1 var(--font);color:var(--fg);">FLUX-OS</span>
             </div>
             <p class="mono-stat" style="color:var(--fg3);line-height:1.6;">
-              v3.8.0, built by Shrishaila M.<br />
+              v3.9.0, built by Shrishaila M.<br />
               Everything stays on your device. Nothing leaves it.
             </p>
           </div>
@@ -2755,9 +2757,9 @@
             <h3>Modules</h3>
             <ul>
               <li><a href="#modules">01 Today &amp; Executive Lab</a></li>
-              <li><a href="#features">02 Academy + Study Vault</a></li>
-              <li><a href="#features">04 Dayflow &amp; 05 Focus Lock</a></li>
-              <li><a href="#features">08 Pulse &amp; Bio-State Lab</a></li>
+              <li><a href="#features">03 Academy &amp; 04 Study Vault</a></li>
+              <li><a href="#features">02 Dayflow &amp; 06 Focus Audio</a></li>
+              <li><a href="#modules">08 Life Wheel &amp; Weeks</a></li>
             </ul>
           </div>
 

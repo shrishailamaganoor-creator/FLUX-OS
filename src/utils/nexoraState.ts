@@ -148,19 +148,115 @@ function getItemSignature(item: any): string {
     item.type ??
     item.amount ??
     '';
-  return `${String(label).trim().toLowerCase()}::${String(secondary).trim().toLowerCase()}`;
+  const parentId =
+    item.parentId !== undefined && item.parentId !== null ? String(item.parentId).trim().toLowerCase() : '';
+  const difficulty =
+    item.difficulty !== undefined && item.difficulty !== null ? String(item.difficulty).trim().toLowerCase() : '';
+  const createdAt =
+    item.createdAt !== undefined && item.createdAt !== null ? String(item.createdAt).trim().toLowerCase() : '';
+  const interval =
+    item.interval !== undefined && item.interval !== null ? String(item.interval).trim().toLowerCase() : '';
+
+  const normLabel = String(label).trim().toLowerCase();
+  const normSecondary = String(secondary).trim().toLowerCase();
+  if (!normLabel && !normSecondary && !interval) return '::';
+
+  const parts = [normLabel, normSecondary, parentId, difficulty, createdAt];
+  if (interval) parts.push(interval);
+  return parts.join('::');
+}
+
+function mergeReviewItems(existing: any[], incoming: any[]): any[] {
+  const combined = [...(Array.isArray(existing) ? existing : []), ...(Array.isArray(incoming) ? incoming : [])];
+  const result: any[] = [];
+  const indexByKey = new Map<string, number>();
+
+  combined.forEach((item) => {
+    if (item === null || item === undefined) return;
+    if (!isPlainObject(item)) {
+      if (!result.includes(item)) result.push(item);
+      return;
+    }
+
+    const hasIntervalAndDate =
+      item.interval !== undefined &&
+      item.interval !== null &&
+      item.date !== undefined &&
+      item.date !== null &&
+      String(item.date).trim() !== '';
+    const dedupKey = hasIntervalAndDate
+      ? `review:${String(item.interval).trim()}::${String(item.date).trim()}`
+      : getItemSignature(item);
+
+    const existingIdx = dedupKey !== '::' ? indexByKey.get(dedupKey) : undefined;
+    if (existingIdx !== undefined) {
+      const prev = result[existingIdx];
+      result[existingIdx] = {
+        ...prev,
+        ...item,
+        done: Boolean(prev.done || item.done)
+      };
+    } else {
+      if (dedupKey !== '::') {
+        indexByKey.set(dedupKey, result.length);
+      }
+      result.push({ ...item, done: Boolean(item.done) });
+    }
+  });
+
+  return result;
+}
+
+function orderParentsFirst(items: any[]): any[] {
+  const hasTreeRefs = items.some((x) => isPlainObject(x) && x.parentId !== undefined && x.parentId !== null);
+  if (!hasTreeRefs) return items;
+
+  const idsInList = new Set(items.filter((x) => isPlainObject(x) && x.id !== undefined).map((x) => x.id));
+  const ordered: any[] = [];
+  const placed = new Set<number>();
+  const placedIds = new Set<any>();
+
+  let progressed = true;
+  while (progressed && ordered.length < items.length) {
+    progressed = false;
+    items.forEach((item, idx) => {
+      if (placed.has(idx)) return;
+      if (!isPlainObject(item) || item.parentId === undefined || item.parentId === null || !idsInList.has(item.parentId) || placedIds.has(item.parentId)) {
+        placed.add(idx);
+        ordered.push(item);
+        if (isPlainObject(item) && item.id !== undefined) placedIds.add(item.id);
+        progressed = true;
+      }
+    });
+  }
+
+  items.forEach((item, idx) => {
+    if (!placed.has(idx)) ordered.push(item);
+  });
+  return ordered;
 }
 
 export function mergeArrayItems(existing: any[], incoming: any[], keyPrefix = 'item'): any[] {
-  const baseList = Array.isArray(existing) ? existing.map((x) => (isPlainObject(x) ? { ...x } : x)) : [];
-  const incList = Array.isArray(incoming) ? incoming : [];
+  if (keyPrefix === 'reviews') {
+    return mergeReviewItems(existing, incoming);
+  }
 
-  incList.forEach((inc, idx) => {
-    if (inc === null || inc === undefined) return;
-    if (!isPlainObject(inc)) {
-      if (!baseList.includes(inc)) baseList.push(inc);
+  const baseList = Array.isArray(existing) ? existing.map((x) => (isPlainObject(x) ? { ...x } : x)) : [];
+  const rawIncList = Array.isArray(incoming) ? incoming : [];
+  const incList = orderParentsFirst(rawIncList);
+  const idRemap = new Map<any, any>();
+
+  incList.forEach((rawInc, idx) => {
+    if (rawInc === null || rawInc === undefined) return;
+    if (!isPlainObject(rawInc)) {
+      if (!baseList.includes(rawInc)) baseList.push(rawInc);
       return;
     }
+
+    const inc =
+      rawInc.parentId !== undefined && rawInc.parentId !== null && idRemap.has(rawInc.parentId)
+        ? { ...rawInc, parentId: idRemap.get(rawInc.parentId) }
+        : rawInc;
 
     const incSig = getItemSignature(inc);
     const hasMeaningfulSig = incSig !== '::';
@@ -172,9 +268,20 @@ export function mergeArrayItems(existing: any[], incoming: any[], keyPrefix = 'i
 
     if (sigMatchIdx !== -1) {
       const exItem = baseList[sigMatchIdx];
-      const mergedItem: Record<string, any> = { ...exItem, ...inc, id: exItem.id || inc.id };
-      // Merge nested arrays if present (e.g. attachments, milestones, history, subpages)
-      ['attachments', 'milestones', 'history', 'subpages', 'sessions'].forEach((subKey) => {
+      const mergedId = exItem.id || inc.id;
+      const mergedItem: Record<string, any> = { ...exItem, ...inc, id: mergedId };
+      if (
+        typeof exItem.notes === 'string' &&
+        exItem.notes.trim() &&
+        (inc.notes === undefined || inc.notes === null || !String(inc.notes).trim())
+      ) {
+        mergedItem.notes = exItem.notes;
+      }
+      if (keyPrefix === 'topics' && (typeof exItem.done === 'boolean' || typeof inc.done === 'boolean')) {
+        mergedItem.done = Boolean(exItem.done || inc.done);
+      }
+      // Merge nested arrays if present (e.g. attachments, milestones, history, subpages, sessions, topics, reviews)
+      ['attachments', 'milestones', 'history', 'subpages', 'sessions', 'topics', 'reviews'].forEach((subKey) => {
         if (Array.isArray(exItem[subKey]) || Array.isArray(inc[subKey])) {
           mergedItem[subKey] = mergeArrayItems(exItem[subKey] || [], inc[subKey] || [], subKey);
         }
@@ -183,6 +290,9 @@ export function mergeArrayItems(existing: any[], incoming: any[], keyPrefix = 'i
       if (isPlainObject(exItem.logs) || isPlainObject(inc.logs)) {
         mergedItem.logs = { ...(exItem.logs || {}), ...(inc.logs || {}) };
       }
+      if (inc.id !== undefined && mergedId !== undefined && mergedId !== inc.id) {
+        idRemap.set(inc.id, mergedId);
+      }
       baseList[sigMatchIdx] = mergedItem;
       return;
     }
@@ -190,15 +300,18 @@ export function mergeArrayItems(existing: any[], incoming: any[], keyPrefix = 'i
     // 2. Check if the incoming item's ID collides with a DIFFERENT existing item
     const idCollision = inc.id !== undefined && baseList.some((ex) => isPlainObject(ex) && ex.id === inc.id);
     if (!idCollision) {
+      const assignedId = inc.id !== undefined ? inc.id : `${keyPrefix}-${Date.now()}-${idx}`;
       baseList.push({
         ...inc,
-        id: inc.id !== undefined ? inc.id : `${keyPrefix}-${Date.now()}-${idx}`
+        id: assignedId
       });
     } else {
       // Preserve both items by assigning a fresh unique ID to the incoming item from the 2nd JSON file
+      const reassignedId = `${inc.id}-m${idx}-${Math.random().toString(36).slice(2, 6)}`;
+      idRemap.set(inc.id, reassignedId);
       baseList.push({
         ...inc,
-        id: `${inc.id}-m${idx}-${Math.random().toString(36).slice(2, 6)}`
+        id: reassignedId
       });
     }
   });
@@ -357,6 +470,47 @@ function coerceStateShape(defaults: any, candidate: any): any {
   return candidate ?? defaults;
 }
 
+function normalizeStateAliases(raw: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = { ...raw };
+
+  if (!Array.isArray(out.subjects) && Array.isArray(out.courses)) {
+    out.subjects = out.courses;
+    delete out.courses;
+  }
+
+  if (out.academy !== undefined) {
+    if (Array.isArray(out.academy)) {
+      if (!Array.isArray(out.subjects)) out.subjects = out.academy;
+      delete out.academy;
+    } else if (isPlainObject(out.academy)) {
+      const academySubjects = Array.isArray(out.academy.subjects)
+        ? out.academy.subjects
+        : Array.isArray(out.academy.courses)
+          ? out.academy.courses
+          : null;
+      if (academySubjects && !Array.isArray(out.subjects)) {
+        out.subjects = academySubjects;
+      }
+      if (academySubjects) delete out.academy;
+    }
+  }
+
+  if (isPlainObject(out.studyVault)) {
+    let mappedVault = false;
+    if (Array.isArray(out.studyVault.revisionTopics)) {
+      if (!Array.isArray(out.revisionTopics)) out.revisionTopics = out.studyVault.revisionTopics;
+      mappedVault = true;
+    }
+    if (Array.isArray(out.studyVault.problemPages)) {
+      if (!Array.isArray(out.problemPages)) out.problemPages = out.studyVault.problemPages;
+      mappedVault = true;
+    }
+    if (mappedVault) delete out.studyVault;
+  }
+
+  return out;
+}
+
 export function parseFlexibleJsonImport(
   parsed: unknown,
   fileName = 'Imported.json'
@@ -364,26 +518,33 @@ export function parseFlexibleJsonImport(
   data: Record<string, any> | null;
   dayflow: Record<string, any> | null;
   media: Record<string, string> | null;
+  fluxBus: Record<string, any> | null;
 } {
-  // Support JSON Arrays at root (e.g., array of tasks, courses, transactions, habits, or classes)
+  // Support JSON Arrays at root (e.g., array of tasks, courses, revisionTopics, problemPages, transactions, or classes)
   if (Array.isArray(parsed)) {
     const sample = parsed.find((item) => isPlainObject(item)) || {};
     const stateObj: Record<string, any> = coerceStateShape(EMPTY_STATE, {});
-    if ('attended' in sample || 'total' in sample || 'credits' in sample) {
+    if ('attended' in sample || 'total' in sample || 'credits' in sample || 'targetPct' in sample) {
       stateObj.subjects = parsed;
+    } else if ('reviews' in sample) {
+      stateObj.revisionTopics = parsed;
+    } else if ('difficulty' in sample || 'parentId' in sample) {
+      stateObj.problemPages = parsed;
     } else if ('amount' in sample && ('type' in sample || 'category' in sample)) {
       stateObj.transactions = parsed;
     } else if ('repeatDays' in sample && 'startTime' in sample) {
       return {
         data: null,
         dayflow: { recurringClasses: parsed },
-        media: null
+        media: null,
+        fluxBus: null
       };
     } else if ('startTime' in sample && 'durationMin' in sample) {
       return {
         data: null,
         dayflow: { tasks: parsed },
-        media: null
+        media: null,
+        fluxBus: null
       };
     } else if ('title' in sample || 'completed' in sample) {
       stateObj.tasks = parsed;
@@ -403,7 +564,8 @@ export function parseFlexibleJsonImport(
     return {
       data: normalizeImportedState(stateObj),
       dayflow: null,
-      media: null
+      media: null,
+      fluxBus: null
     };
   }
 
@@ -411,14 +573,15 @@ export function parseFlexibleJsonImport(
     throw new Error('JSON file root must be an object or array');
   }
 
-  // Case 1: Envelope format { format, data, dayflow, media }
+  // Case 1: Envelope format { format, data, dayflow, media, fluxBus }
   const hasDataEnvelope = isPlainObject(parsed.data);
   if (hasDataEnvelope) {
-    const coerced = coerceStateShape(EMPTY_STATE, parsed.data);
+    const aliasedData = normalizeStateAliases(parsed.data);
+    const coerced = coerceStateShape(EMPTY_STATE, aliasedData);
     // Preserve extra custom top-level keys on parsed.data
-    Object.keys(parsed.data).forEach((k) => {
+    Object.keys(aliasedData).forEach((k) => {
       if (!Object.prototype.hasOwnProperty.call(EMPTY_STATE, k)) {
-        coerced[k] = parsed.data[k];
+        coerced[k] = aliasedData[k];
       }
     });
     const normalizedData = normalizeImportedState(coerced);
@@ -431,32 +594,73 @@ export function parseFlexibleJsonImport(
       }
     }
     const dayflow = isPlainObject(parsed.dayflow) ? parsed.dayflow : null;
+    const fluxBus = isPlainObject(parsed.fluxBus) ? parsed.fluxBus : null;
     return {
       data: normalizedData,
       dayflow,
-      media
+      media,
+      fluxBus
     };
   }
 
   // Case 2: Standalone Dayflow JSON { config, recurringClasses, tasks, inbox, dayOverrides }
+  const hasAcademicOrVaultKeys =
+    Array.isArray(parsed.subjects) ||
+    Array.isArray(parsed.courses) ||
+    Array.isArray(parsed.academy) ||
+    (isPlainObject(parsed.academy) &&
+      (Array.isArray(parsed.academy.subjects) || Array.isArray(parsed.academy.courses))) ||
+    Array.isArray(parsed.revisionTopics) ||
+    Array.isArray(parsed.problemPages) ||
+    isPlainObject(parsed.studyVault);
+
   const looksLikeStandaloneDayflow =
     (Array.isArray(parsed.recurringClasses) || isPlainObject(parsed.dayOverrides) || Array.isArray(parsed.inbox)) &&
-    !Array.isArray(parsed.subjects) &&
-    !Array.isArray(parsed.transactions);
+    !hasAcademicOrVaultKeys &&
+    !Array.isArray(parsed.transactions) &&
+    !isPlainObject(parsed.fluxBus);
 
   if (looksLikeStandaloneDayflow) {
     return {
       data: null,
       dayflow: parsed,
-      media: isPlainObject(parsed.media) ? validateImportedMedia(parsed.media) : null
+      media: isPlainObject(parsed.media) ? validateImportedMedia(parsed.media) : null,
+      fluxBus: null
     };
   }
 
   // Case 3: Direct state object (full or partial) or custom JSON object
-  const { dayflow: inlineDayflow, media: inlineMedia, format: _fmt, exportedAt: _exp, ...restState } = parsed;
+  const {
+    dayflow: inlineDayflow,
+    media: inlineMedia,
+    fluxBus: inlineFluxBus,
+    format: _fmt,
+    exportedAt: _exp,
+    ...rawRestState
+  } = parsed;
+  const restState = normalizeStateAliases(rawRestState);
   const knownKeysCount = Object.keys(restState).filter((k) =>
     Object.prototype.hasOwnProperty.call(EMPTY_STATE, k)
   ).length;
+
+  const fluxBus = isPlainObject(inlineFluxBus) ? inlineFluxBus : null;
+
+  if (knownKeysCount === 0 && Object.keys(restState).length === 0 && (isPlainObject(inlineDayflow) || fluxBus)) {
+    let onlyMedia: Record<string, string> | null = null;
+    if (isPlainObject(inlineMedia)) {
+      try {
+        onlyMedia = validateImportedMedia(inlineMedia);
+      } catch {
+        onlyMedia = null;
+      }
+    }
+    return {
+      data: null,
+      dayflow: isPlainObject(inlineDayflow) ? inlineDayflow : null,
+      media: onlyMedia,
+      fluxBus
+    };
+  }
 
   const coerced = coerceStateShape(EMPTY_STATE, restState);
   Object.keys(restState).forEach((k) => {
@@ -466,7 +670,7 @@ export function parseFlexibleJsonImport(
   });
 
   // If the JSON object has no standard FLUX state keys (e.g. a custom JSON file), also add it as an Innovation Canvas card so the user can immediately view & use it!
-  if (knownKeysCount === 0 && !isPlainObject(inlineDayflow)) {
+  if (knownKeysCount === 0 && !isPlainObject(inlineDayflow) && !fluxBus) {
     coerced.ideas = [
       ...(coerced.ideas || []),
       {
@@ -494,7 +698,8 @@ export function parseFlexibleJsonImport(
   return {
     data: normalizedData,
     dayflow: isPlainObject(inlineDayflow) ? inlineDayflow : null,
-    media: validMedia
+    media: validMedia,
+    fluxBus
   };
 }
 
@@ -503,7 +708,8 @@ export function loadPersistedState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return EMPTY_STATE;
     const parsed = JSON.parse(raw);
-    const mergedProfile = { ...EMPTY_STATE.profile, ...(parsed.profile || {}) };
+    if (!isPlainObject(parsed)) return EMPTY_STATE;
+    const mergedProfile = { ...EMPTY_STATE.profile, ...(isPlainObject(parsed.profile) ? parsed.profile : {}) };
     if (mergedProfile.name === 'Operator') mergedProfile.name = 'Shrishaila M';
     return {
       ...EMPTY_STATE,
@@ -511,6 +717,13 @@ export function loadPersistedState() {
       tasks: (Array.isArray(parsed.tasks) ? parsed.tasks : []).map((task: any) =>
         task && task.completed && task.rewardClaimed === undefined ? { ...task, rewardClaimed: true } : task
       ),
+      subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [],
+      revisionTopics: Array.isArray(parsed.revisionTopics) ? parsed.revisionTopics : [],
+      problemPages: Array.isArray(parsed.problemPages) ? parsed.problemPages : [],
+      audioPrefs: {
+        ...EMPTY_STATE.audioPrefs,
+        ...(isPlainObject(parsed.audioPrefs) ? parsed.audioPrefs : {})
+      },
       profile: mergedProfile,
       arcadeScores: { ...EMPTY_STATE.arcadeScores, ...(parsed.arcadeScores || {}) },
       dayTags: parsed.dayTags || {},

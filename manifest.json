@@ -2,7 +2,7 @@
   "id": "./",
   "name": "FLUX",
   "short_name": "FLUX",
-  "description": "A local-first, offline-capable student & engineering OS for studies, schedule, focus, recovery and projects.",
+  "description": "A local-first, offline-capable student & engineering OS for studies, schedule, focus, and life balance.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

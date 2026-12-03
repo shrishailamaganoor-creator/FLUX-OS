@@ -2,16 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EMPTY_STATE,
+  STORAGE_KEY,
   calculateAttendanceProjection,
   ensureWritableFetch,
   filterCommandPaletteItems,
   isPlainObject,
+  loadPersistedState,
   mergeNexoraStates,
   mergeValidatedState,
   normalizeImportedState,
   parseFlexibleJsonImport,
   validateImportedMedia,
 } from './nexoraState';
+import { createFluxBus, FLUX_EVENTS, FLUX_STATUSES, getTodayKey } from '../flux-bus.js';
 import {
   DEFAULT_DAYFLOW_STATE,
   calculateFreeTimeGaps,
@@ -298,6 +301,360 @@ test('Dayflow submissions auto-schedule on deadline, support modifying given/due
   );
   assert.ok(slottedTask);
   assert.equal(nextState.tasks.length, 3);
+});
+
+test('mergeNexoraStates preserves Academy subjects/topics, Study Vault revisionTopics/reviews, and nested problemPages', () => {
+  const backup1 = parseFlexibleJsonImport({
+    format: 'FLUX_BACKUP_V1',
+    data: {
+      subjects: [
+        {
+          id: 'sub-1',
+          code: 'CS-301',
+          name: 'Operating Systems',
+          attended: 18,
+          total: 20,
+          topics: [
+            { id: 'tp-1', title: 'Virtual Memory', done: true },
+            { id: 'tp-2', title: 'Deadlocks', done: false },
+          ],
+        },
+      ],
+      revisionTopics: [
+        {
+          id: 'rev-1',
+          title: 'Dynamic Programming',
+          createdAt: '2026-11-10',
+          reviews: [
+            { interval: 1, date: '2026-11-11', done: true },
+            { interval: 3, date: '2026-11-13', done: false },
+          ],
+        },
+      ],
+      problemPages: [
+        { id: 'pg-root-1', parentId: null, title: 'Arrays', difficulty: 'Easy', notes: 'Array root', createdAt: '2026-11-10' },
+        { id: 'pg-child-1', parentId: 'pg-root-1', title: 'Notes', difficulty: 'Med', notes: 'Two pointer notes', createdAt: '2026-11-10' },
+      ],
+    },
+  });
+
+  const backup2 = parseFlexibleJsonImport({
+    format: 'FLUX_BACKUP_V1',
+    data: {
+      subjects: [
+        {
+          id: 'sub-9',
+          code: 'CS-301',
+          name: 'Operating Systems',
+          attended: 19,
+          total: 21,
+          topics: [
+            { id: 'tp-9', title: 'Deadlocks', done: true },
+            { id: 'tp-10', title: 'File Systems', done: false },
+          ],
+        },
+        {
+          id: 'sub-1', // collides by ID with backup1
+          code: 'CS-302',
+          name: 'Database Systems',
+          attended: 14,
+          total: 15,
+          topics: [{ id: 'tp-11', title: 'B+ Trees', done: true }],
+        },
+      ],
+      revisionTopics: [
+        {
+          id: 'rev-2',
+          title: 'Dynamic Programming',
+          createdAt: '2026-11-10',
+          reviews: [
+            { interval: 1, date: '2026-11-11', done: false }, // should preserve done: true from backup1!
+            { interval: 3, date: '2026-11-13', done: true },
+            { interval: 7, date: '2026-11-17', done: false },
+          ],
+        },
+      ],
+      problemPages: [
+        // Colliding root ID 'pg-root-1' for a DIFFERENT root folder, plus child with same title 'Notes'!
+        { id: 'pg-root-1', parentId: null, title: 'Graphs', difficulty: 'Hard', notes: 'Graph root', createdAt: '2026-11-10' },
+        { id: 'pg-child-1', parentId: 'pg-root-1', title: 'Notes', difficulty: 'Med', notes: 'BFS/DFS notes', createdAt: '2026-11-10' },
+        // Same parent & title, different difficulty
+        { id: 'pg-child-2', parentId: 'pg-root-1', title: 'Notes', difficulty: 'Hard', notes: 'Dijkstra notes', createdAt: '2026-11-10' },
+      ],
+    },
+  });
+
+  const merged = mergeNexoraStates(backup1.data, backup2.data);
+
+  // Both subjects kept; OS topics merged with Deadlocks preserving done: true
+  assert.equal(merged.subjects.length, 2);
+  const osSubject = merged.subjects.find((s: any) => s.name === 'Operating Systems');
+  assert.ok(osSubject);
+  assert.equal(osSubject.topics.length, 3);
+  const deadlocksTopic = osSubject.topics.find((t: any) => t.title === 'Deadlocks');
+  assert.equal(deadlocksTopic.done, true);
+  assert.equal(osSubject.topics.find((t: any) => t.title === 'Virtual Memory').done, true);
+
+  // Revision topic reviews merged cleanly and done: true never regresses
+  assert.equal(merged.revisionTopics.length, 1);
+  const dpRev = merged.revisionTopics[0].reviews;
+  assert.equal(dpRev.length, 3);
+  assert.equal(dpRev.find((r: any) => r.interval === 1).done, true);
+  assert.equal(dpRev.find((r: any) => r.interval === 3).done, true);
+  assert.equal(dpRev.find((r: any) => r.interval === 7).done, false);
+
+  // All 5 problemPages preserved (2 roots + 3 same-title children under distinct parents/difficulties)
+  assert.equal(merged.problemPages.length, 5);
+  const arraysRoot = merged.problemPages.find((p: any) => p.title === 'Arrays');
+  const graphsRoot = merged.problemPages.find((p: any) => p.title === 'Graphs');
+  assert.ok(arraysRoot && graphsRoot);
+  assert.notEqual(arraysRoot.id, graphsRoot.id);
+  const twoPtrChild = merged.problemPages.find((p: any) => p.notes === 'Two pointer notes');
+  const bfsChild = merged.problemPages.find((p: any) => p.notes === 'BFS/DFS notes');
+  const dijkstraChild = merged.problemPages.find((p: any) => p.notes === 'Dijkstra notes');
+  assert.equal(twoPtrChild.parentId, arraysRoot.id);
+  assert.equal(bfsChild.parentId, graphsRoot.id);
+  assert.equal(dijkstraChild.parentId, graphsRoot.id);
+});
+
+test('parseFlexibleJsonImport parses raw arrays, studyVault/courses aliases, Dayflow-safe partials, and fluxBus snapshot', () => {
+  // 1. Raw array of revisionTopics
+  const rawRevs = parseFlexibleJsonImport([
+    {
+      id: 'rev-1',
+      title: 'Binary Trees',
+      createdAt: '2026-11-16',
+      reviews: [{ interval: 1, date: '2026-11-17', done: false }],
+    },
+  ]);
+  assert.equal(rawRevs.data?.revisionTopics.length, 1);
+  assert.equal(rawRevs.data?.tasks.length, 0);
+
+  // 2. Raw array of problemPages
+  const rawPages = parseFlexibleJsonImport([
+    { id: 'pg-1', parentId: null, title: 'Sliding Window', difficulty: 'Med', notes: 'Kadane', createdAt: '2026-11-16' },
+  ]);
+  assert.equal(rawPages.data?.problemPages.length, 1);
+  assert.equal(rawPages.data?.tasks.length, 0);
+
+  // 3. Raw array of subjects (including targetPct-only course object)
+  const rawSubjects = parseFlexibleJsonImport([
+    { id: 'sub-1', name: 'Compiler Design', code: 'CS-401', targetPct: 80 },
+  ]);
+  assert.equal(rawSubjects.data?.subjects.length, 1);
+  assert.equal(rawSubjects.data?.subjects[0].name, 'Compiler Design');
+
+  // 4. Alias object with courses, studyVault, and inbox (must not be swallowed by looksLikeStandaloneDayflow)
+  const aliased = parseFlexibleJsonImport({
+    courses: [{ id: 'c1', name: 'Linear Algebra', attended: 10, total: 12 }],
+    studyVault: {
+      revisionTopics: [{ id: 'r1', title: 'Eigenvalues', createdAt: '2026-11-16', reviews: [] }],
+      problemPages: [{ id: 'p1', parentId: null, title: 'SVD Notes', difficulty: 'Hard', notes: '', createdAt: '2026-11-16' }],
+    },
+    inbox: [{ id: 'inb-1', title: 'Check syllabus', durationMin: 15 }],
+  });
+  assert.ok(aliased.data);
+  assert.equal(aliased.dayflow, null);
+  assert.equal(aliased.data.subjects.length, 1);
+  assert.equal(aliased.data.revisionTopics.length, 1);
+  assert.equal(aliased.data.problemPages.length, 1);
+
+  // 5. academy alias object
+  const academyAlias = parseFlexibleJsonImport({
+    academy: { subjects: [{ id: 's1', name: 'Signals & Systems', attended: 5, total: 5 }] },
+  });
+  assert.equal(academyAlias.data?.subjects.length, 1);
+  assert.equal(academyAlias.data?.subjects[0].name, 'Signals & Systems');
+
+  // 6. Envelope with fluxBus snapshot
+  const withBus = parseFlexibleJsonImport({
+    format: 'FLUX_BACKUP_V1',
+    data: {
+      subjects: [{ id: 's1', name: 'Algorithms', attended: 12, total: 14 }],
+    },
+    fluxBus: {
+      quota: { date: '2026-11-16', completedMinutes: 50, sessionsCompleted: 2, dailyGoalMinutes: 120 },
+      streak: { currentStreak: 4, longestStreak: 7, lastActiveDate: '2026-11-16', activeDates: ['2026-11-16'] },
+      status: { status: 'Sharp', updatedAt: '2026-11-16T10:00:00.000Z', date: '2026-11-16', note: '', source: 'home' },
+    },
+  });
+  assert.ok(withBus.data);
+  assert.equal(withBus.data.subjects.length, 1);
+  assert.ok(withBus.fluxBus);
+  assert.equal(withBus.fluxBus.quota.completedMinutes, 50);
+  assert.equal(withBus.fluxBus.status.status, 'Sharp');
+});
+
+test('FluxEventBus.importSnapshot validates, merges/replaces all slices, and emits sync events', () => {
+  const memMap = new Map<string, string>();
+  const mockStorage: any = {
+    getItem: (k: string) => (memMap.has(k) ? memMap.get(k)! : null),
+    setItem: (k: string, v: string) => memMap.set(k, String(v)),
+    removeItem: (k: string) => memMap.delete(k),
+  };
+  const bus = createFluxBus({ storage: mockStorage, eventTarget: new EventTarget() });
+  const todayKey = getTodayKey();
+
+  const emittedEvents: string[] = [];
+  [
+    FLUX_EVENTS.HOME_STREAM_UPDATED,
+    FLUX_EVENTS.DEEP_WORK_UPDATED,
+    FLUX_EVENTS.STREAK_UPDATED,
+    FLUX_EVENTS.ROADMAP_UPDATED,
+    FLUX_EVENTS.HABIT_CHECKED_IN,
+    FLUX_EVENTS.STATUS_CHANGED,
+  ].forEach((evt) => {
+    bus.on(evt, () => emittedEvents.push(evt));
+  });
+
+  // Seed initial state on bus
+  bus.completeStudyTask({
+    taskId: 'rev-1-d1',
+    title: 'Graphs (+1d review)',
+    roadmapId: 'study-vault',
+    roadmapTitle: 'Study Vault Mastery',
+    totalTasks: 4,
+    habitId: 'study-vault',
+    habitName: 'Study Vault Practice',
+  });
+  bus.setStatus(FLUX_STATUSES.STEADY, { source: 'pulse' });
+  emittedEvents.length = 0;
+
+  // Invalid snapshot is safely ignored without throwing or wiping existing data
+  const unchanged = bus.importSnapshot(null as any, 'merge');
+  assert.equal(unchanged.roadmaps['study-vault'].completedTasks, 1);
+  assert.equal(emittedEvents.length, 0);
+
+  // Merge incoming snapshot
+  const merged = bus.importSnapshot(
+    {
+      quota: {
+        date: todayKey,
+        completedMinutes: 90,
+        sessionsCompleted: 3,
+        dailyGoalMinutes: 150,
+        totalMinutesAllTime: 300,
+        totalSessionsAllTime: 10,
+        lastSessionAt: new Date().toISOString(),
+      },
+      streak: {
+        currentStreak: 5,
+        longestStreak: 8,
+        lastActiveDate: todayKey,
+        activeDates: ['2026-11-15', todayKey],
+      },
+      homeStream: [
+        {
+          id: 'ms-ext-1',
+          type: 'focus_milestone',
+          title: 'Imported Focus Block',
+          subtitle: 'OS Lab',
+          timestamp: new Date().toISOString(),
+          date: todayKey,
+        },
+      ],
+      roadmaps: {
+        'study-vault': {
+          id: 'study-vault',
+          title: 'Study Vault Mastery',
+          completedTasks: 2,
+          totalTasks: 5,
+          percentage: 40,
+          completedTaskIds: ['rev-1-d1', 'rev-1-d3'],
+          lastUpdatedAt: new Date().toISOString(),
+        },
+      },
+      habits: {
+        'study-vault': {
+          id: 'study-vault',
+          name: 'Study Vault Practice',
+          logs: { '2026-11-14': true, [todayKey]: true },
+          countToday: 2,
+          lastCheckedInDate: todayKey,
+          lastCheckedIn: new Date().toISOString(),
+        },
+      },
+      status: {
+        status: FLUX_STATUSES.SHARP,
+        updatedAt: new Date(Date.now() + 5000).toISOString(),
+        date: todayKey,
+        note: 'Restored sharp',
+        source: 'backup',
+      },
+    },
+    'merge'
+  );
+
+  assert.equal(emittedEvents.length, 6);
+  assert.equal(merged.quota.completedMinutes, 90);
+  assert.equal(merged.quota.dailyGoalMinutes, 150);
+  assert.equal(merged.streak.currentStreak, 5);
+  assert.equal(merged.streak.activeDates.includes('2026-11-15'), true);
+  assert.equal(merged.homeStream.length, 1);
+  assert.equal(merged.roadmaps['study-vault'].completedTaskIds.length, 2);
+  assert.equal(merged.roadmaps['study-vault'].totalTasks, 5);
+  assert.equal(merged.habits['study-vault'].logs['2026-11-14'], true);
+  assert.equal(merged.habits['study-vault'].logs[todayKey], true);
+  assert.equal(merged.habits['study-vault'].countToday, 2);
+  assert.equal(merged.status.status, FLUX_STATUSES.SHARP);
+
+  // Replace mode overwrites cleanly
+  const replaced = bus.importSnapshot(
+    {
+      quota: {
+        date: todayKey,
+        completedMinutes: 25,
+        sessionsCompleted: 1,
+        dailyGoalMinutes: 120,
+        totalMinutesAllTime: 25,
+        totalSessionsAllTime: 1,
+        lastSessionAt: null,
+      },
+      streak: { currentStreak: 1, longestStreak: 1, lastActiveDate: todayKey, activeDates: [todayKey] },
+      homeStream: [],
+      roadmaps: {},
+      habits: {},
+      status: { status: FLUX_STATUSES.DRAINED, updatedAt: new Date().toISOString(), date: todayKey, note: '', source: 'import' },
+    },
+    'replace'
+  );
+
+  assert.equal(replaced.quota.completedMinutes, 25);
+  assert.equal(replaced.streak.longestStreak, 1);
+  assert.equal(replaced.homeStream.length, 0);
+  assert.deepEqual(replaced.roadmaps, {});
+  assert.deepEqual(replaced.habits, {});
+  assert.equal(replaced.status.status, FLUX_STATUSES.DRAINED);
+});
+
+test('loadPersistedState guards subjects, revisionTopics, problemPages, and audioPrefs', () => {
+  const prevStorage = (globalThis as any).localStorage;
+  const mem = new Map<string, string>();
+  (globalThis as any).localStorage = {
+    getItem: (k: string) => (mem.has(k) ? mem.get(k)! : null),
+    setItem: (k: string, v: string) => mem.set(k, String(v)),
+    removeItem: (k: string) => mem.delete(k),
+  };
+
+  try {
+    mem.set(
+      STORAGE_KEY,
+      JSON.stringify({
+        subjects: 'corrupted',
+        revisionTopics: null,
+        problemPages: { bad: true },
+        audioPrefs: { volume: 0.8 },
+      })
+    );
+    const loaded = loadPersistedState();
+    assert.deepEqual(loaded.subjects, []);
+    assert.deepEqual(loaded.revisionTopics, []);
+    assert.deepEqual(loaded.problemPages, []);
+    assert.equal(loaded.audioPrefs.volume, 0.8);
+    assert.equal(loaded.audioPrefs.track, EMPTY_STATE.audioPrefs.track);
+  } finally {
+    (globalThis as any).localStorage = prevStorage;
+  }
 });
 
 
