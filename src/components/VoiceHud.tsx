@@ -1,9 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 
 export const VOICE_HUD_STORAGE_KEY = 'flux.voiceHud.v1';
-export const VOICE_HUD_PHONE_STORAGE_KEY = 'flux.voiceHud.phone.v1';
 const VOICE_HUD_EVENT = 'flux-voice-hud-settings';
-const VOICE_HUD_PHONE_EVENT = 'flux-voice-hud-phone-settings';
 const VOICE_HUD_TRIGGER_EVENT = 'flux-voice-hud-trigger';
 
 export interface VoiceHudHotkey {
@@ -21,19 +19,6 @@ export interface VoiceHudSettings {
   showOnLockScreen: boolean;
 }
 
-export type PhoneShortcutGesture =
-  | 'double-tap'
-  | 'two-finger-tap'
-  | 'triple-tap'
-  | 'floating-only';
-
-export interface VoiceHudPhoneSettings {
-  phoneEnabled: boolean;
-  showFloatingMic: boolean;
-  gesture: PhoneShortcutGesture;
-  floatingPos: { x: number; y: number } | null;
-}
-
 export const DEFAULT_VOICE_HUD_HOTKEY: VoiceHudHotkey = {
   ctrl: true,
   shift: false,
@@ -47,13 +32,6 @@ export const DEFAULT_VOICE_HUD_SETTINGS: VoiceHudSettings = {
   hotkey: { ...DEFAULT_VOICE_HUD_HOTKEY },
   clickVolume: 30,
   showOnLockScreen: true,
-};
-
-export const DEFAULT_PHONE_VOICE_SETTINGS: VoiceHudPhoneSettings = {
-  phoneEnabled: true,
-  showFloatingMic: true,
-  gesture: 'two-finger-tap',
-  floatingPos: null,
 };
 
 export type VoiceHudPhase = 'idle' | 'recording' | 'transcribing' | 'done' | 'error';
@@ -187,129 +165,74 @@ export function useVoiceHudSettings(): [
   return [settings, updateSettings];
 }
 
-export function sanitizePhoneVoiceSettings(raw: unknown): VoiceHudPhoneSettings {
-  if (!raw || typeof raw !== 'object') {
-    return { ...DEFAULT_PHONE_VOICE_SETTINGS };
-  }
-  const obj = raw as Record<string, unknown>;
-  const validGestures: PhoneShortcutGesture[] = [
-    'double-tap',
-    'two-finger-tap',
-    'triple-tap',
-    'floating-only',
-  ];
-  const gesture: PhoneShortcutGesture =
-    typeof obj.gesture === 'string' && validGestures.includes(obj.gesture as PhoneShortcutGesture)
-      ? (obj.gesture as PhoneShortcutGesture)
-      : DEFAULT_PHONE_VOICE_SETTINGS.gesture;
-
-  let floatingPos: { x: number; y: number } | null = null;
-  if (obj.floatingPos && typeof obj.floatingPos === 'object') {
-    const pos = obj.floatingPos as Record<string, unknown>;
-    const x = Number(pos.x);
-    const y = Number(pos.y);
-    if (Number.isFinite(x) && Number.isFinite(y)) {
-      floatingPos = { x: Math.round(x), y: Math.round(y) };
-    }
-  }
-
-  return {
-    phoneEnabled:
-      typeof obj.phoneEnabled === 'boolean'
-        ? obj.phoneEnabled
-        : DEFAULT_PHONE_VOICE_SETTINGS.phoneEnabled,
-    showFloatingMic:
-      typeof obj.showFloatingMic === 'boolean'
-        ? obj.showFloatingMic
-        : DEFAULT_PHONE_VOICE_SETTINGS.showFloatingMic,
-    gesture,
-    floatingPos,
-  };
+export interface VoiceHudMobileEnv {
+  userAgent?: string;
+  innerWidth?: number;
+  matchMedia?: ((query: string) => { matches: boolean }) | null;
 }
 
-export function loadPhoneVoiceSettings(): VoiceHudPhoneSettings {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return { ...DEFAULT_PHONE_VOICE_SETTINGS };
-    }
-    const raw = window.localStorage.getItem(VOICE_HUD_PHONE_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_PHONE_VOICE_SETTINGS };
-    return sanitizePhoneVoiceSettings(JSON.parse(raw));
-  } catch {
-    return { ...DEFAULT_PHONE_VOICE_SETTINGS };
+const MOBILE_UA_REGEX =
+  /android|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile/i;
+
+/**
+ * Returns true on mobile devices, coarse touch pointers, or narrow viewports (< 768px)
+ * so Voice Dictation remains desktop-only with zero mobile footprint.
+ */
+export function isMobileVoiceHudDisabled(env?: VoiceHudMobileEnv): boolean {
+  const ua =
+    env && 'userAgent' in env
+      ? String(env.userAgent ?? '')
+      : typeof window !== 'undefined' &&
+        window.navigator &&
+        typeof window.navigator.userAgent === 'string'
+      ? window.navigator.userAgent
+      : typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string'
+      ? navigator.userAgent
+      : '';
+
+  if (MOBILE_UA_REGEX.test(ua)) {
+    return true;
   }
-}
 
-export function savePhoneVoiceSettings(next: VoiceHudPhoneSettings): VoiceHudPhoneSettings {
-  const clean = sanitizePhoneVoiceSettings(next);
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(VOICE_HUD_PHONE_STORAGE_KEY, JSON.stringify(clean));
-    }
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent(VOICE_HUD_PHONE_EVENT, { detail: clean }));
-    }
-  } catch {}
-  return clean;
-}
+  const width =
+    env && 'innerWidth' in env
+      ? env.innerWidth
+      : typeof window !== 'undefined' && typeof window.innerWidth === 'number'
+      ? window.innerWidth
+      : undefined;
 
-export function useVoiceHudPhoneSettings(): [
-  VoiceHudPhoneSettings,
-  (updater: VoiceHudPhoneSettings | ((prev: VoiceHudPhoneSettings) => VoiceHudPhoneSettings)) => void,
-  () => void,
-] {
-  const [phoneSettings, setPhoneSettings] = useState<VoiceHudPhoneSettings>(() =>
-    loadPhoneVoiceSettings()
-  );
+  if (typeof width === 'number' && Number.isFinite(width) && width < 768) {
+    return true;
+  }
 
-  useEffect(() => {
-    const onCustom = (e: Event) => {
-      const detail = (e as CustomEvent<VoiceHudPhoneSettings>).detail;
-      setPhoneSettings(detail ? sanitizePhoneVoiceSettings(detail) : loadPhoneVoiceSettings());
-    };
-    const onStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === VOICE_HUD_PHONE_STORAGE_KEY) {
-        setPhoneSettings(loadPhoneVoiceSettings());
+  const mm =
+    env && 'matchMedia' in env
+      ? env.matchMedia
+      : typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia.bind(window)
+      : null;
+
+  if (typeof mm === 'function') {
+    try {
+      if (mm('(pointer: coarse)')?.matches) {
+        return true;
       }
-    };
-    window.addEventListener(VOICE_HUD_PHONE_EVENT, onCustom);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener(VOICE_HUD_PHONE_EVENT, onCustom);
-      window.removeEventListener('storage', onStorage);
-    };
-  }, []);
+    } catch {
+      // Ignore matchMedia errors in restricted environments
+    }
+  }
 
-  const updatePhoneSettings = useCallback(
-    (
-      updater:
-        | VoiceHudPhoneSettings
-        | ((prev: VoiceHudPhoneSettings) => VoiceHudPhoneSettings)
-    ) => {
-      const current = loadPhoneVoiceSettings();
-      const next = typeof updater === 'function' ? updater(current) : updater;
-      const saved = savePhoneVoiceSettings(next);
-      setPhoneSettings(saved);
-    },
-    []
-  );
-
-  const resetPhoneSettings = useCallback(() => {
-    const saved = savePhoneVoiceSettings({ ...DEFAULT_PHONE_VOICE_SETTINGS });
-    setPhoneSettings(saved);
-  }, []);
-
-  return [phoneSettings, updatePhoneSettings, resetPhoneSettings];
+  return false;
 }
 
 export function triggerVoiceHudToggle(): void {
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && !isMobileVoiceHudDisabled()) {
     window.dispatchEvent(new CustomEvent(VOICE_HUD_TRIGGER_EVENT, { detail: { source: 'button' } }));
   }
 }
 
 export async function openPcAnywhereMiniWindow(): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === 'undefined' || isMobileVoiceHudDisabled()) return false;
   try {
     const docPip = (window as unknown as { documentPictureInPicture?: { requestWindow: (opts: { width: number; height: number }) => Promise<Window> } }).documentPictureInPicture;
     let pipWin: Window | null = null;
@@ -848,7 +771,7 @@ export async function insertAndVerifyTranscript(
     return { status: 'empty' };
   }
 
-  // Always copy to clipboard in the background so PC Anywhere & Phone users can also paste anywhere
+  // Always copy to clipboard in the background so PC Anywhere users can also paste anywhere
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(cleanText);
@@ -1036,7 +959,9 @@ function mixRgb(a: [number, number, number], b: [number, number, number], t: num
 
 export const VoiceHud: React.FC = () => {
   const [settings] = useVoiceHudSettings();
-  const [phoneSettings, updatePhoneSettings] = useVoiceHudPhoneSettings();
+  const [isMobileDisabled, setIsMobileDisabled] = useState<boolean>(() =>
+    isMobileVoiceHudDisabled()
+  );
   const [phase, setPhase] = useState<VoiceHudPhase>('idle');
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [liveAnnouncement, setLiveAnnouncement] = useState<string>('');
@@ -1046,13 +971,13 @@ export const VoiceHud: React.FC = () => {
   const phaseRef = useRef<VoiceHudPhase>('idle');
   const settingsRef = useRef<VoiceHudSettings>(settings);
   settingsRef.current = settings;
-  const phoneSettingsRef = useRef<VoiceHudPhoneSettings>(phoneSettings);
-  phoneSettingsRef.current = phoneSettings;
+  const isMobileDisabledRef = useRef<boolean>(isMobileDisabled);
+  isMobileDisabledRef.current = isMobileDisabled;
 
   const plateRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Target tracking (including last-focused target for mobile/floating mic taps)
+  // Target tracking (including last-focused target for desktop PC Anywhere triggers)
   const capturedTargetRef = useRef<CapturedTarget | null>(null);
   const lastFocusedTargetRef = useRef<CapturedTarget | null>(null);
 
@@ -1092,26 +1017,50 @@ export const VoiceHud: React.FC = () => {
   const phosphorTrailRef = useRef<Float32Array>(new Float32Array(GRID_COLS * GRID_ROWS));
   const reducedMotionRef = useRef<boolean>(false);
 
-  // Draggable floating mic state
-  const dragStateRef = useRef<{
-    dragging: boolean;
-    moved: boolean;
-    startX: number;
-    startY: number;
-    origX: number;
-    origY: number;
-  }>({
-    dragging: false,
-    moved: false,
-    startX: 0,
-    startY: 0,
-    origX: 0,
-    origY: 0,
-  });
-
-  // Track last focused valid input across the app so mobile/floating button taps know where to insert
+  // Track viewport/pointer reactively so Voice Dictation stays strictly desktop-only
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof window === 'undefined') return;
+    const syncMobileDisabled = () => {
+      setIsMobileDisabled(isMobileVoiceHudDisabled());
+    };
+    syncMobileDisabled();
+    window.addEventListener('resize', syncMobileDisabled);
+    const coarseMq =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(pointer: coarse)')
+        : null;
+    if (coarseMq) {
+      if (typeof coarseMq.addEventListener === 'function') {
+        coarseMq.addEventListener('change', syncMobileDisabled);
+      } else if (
+        typeof (coarseMq as unknown as { addListener?: (fn: () => void) => void }).addListener ===
+        'function'
+      ) {
+        (coarseMq as unknown as { addListener: (fn: () => void) => void }).addListener(
+          syncMobileDisabled
+        );
+      }
+    }
+    return () => {
+      window.removeEventListener('resize', syncMobileDisabled);
+      if (coarseMq) {
+        if (typeof coarseMq.removeEventListener === 'function') {
+          coarseMq.removeEventListener('change', syncMobileDisabled);
+        } else if (
+          typeof (coarseMq as unknown as { removeListener?: (fn: () => void) => void })
+            .removeListener === 'function'
+        ) {
+          (coarseMq as unknown as { removeListener: (fn: () => void) => void }).removeListener(
+            syncMobileDisabled
+          );
+        }
+      }
+    };
+  }, []);
+
+  // Track last focused valid input across desktop so PC Anywhere triggers know where to insert
+  useEffect(() => {
+    if (isMobileDisabled || typeof document === 'undefined') return;
     const onFocusIn = (e: FocusEvent) => {
       const target = e.target instanceof Element ? e.target : document.activeElement;
       const captured = captureFocusedTarget(target);
@@ -1131,10 +1080,10 @@ export const VoiceHud: React.FC = () => {
       document.removeEventListener('focusin', onFocusIn, true);
       document.removeEventListener('selectionchange', onSelectionChange, true);
     };
-  }, []);
+  }, [isMobileDisabled]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
+    if (isMobileDisabled || typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     reducedMotionRef.current = mq.matches;
     const onChange = (ev: MediaQueryListEvent) => {
@@ -1144,7 +1093,7 @@ export const VoiceHud: React.FC = () => {
     return () => {
       if (mq.removeEventListener) mq.removeEventListener('change', onChange);
     };
-  }, []);
+  }, [isMobileDisabled]);
 
   const clearAllTimers = useCallback(() => {
     if (settleTimerRef.current !== null) {
@@ -1234,10 +1183,14 @@ export const VoiceHud: React.FC = () => {
   }, []);
 
   const ensureRafLoopRunning = useCallback(() => {
-    if (rafIdRef.current !== null) return;
+    if (isMobileDisabledRef.current || rafIdRef.current !== null) return;
     lastFrameTimeRef.current = performance.now();
 
     const tick = (now: number) => {
+      if (isMobileDisabledRef.current) {
+        rafIdRef.current = null;
+        return;
+      }
       if (typeof document !== 'undefined' && document.hidden) {
         lastFrameTimeRef.current = now;
         rafIdRef.current = window.requestAnimationFrame(tick);
@@ -1480,6 +1433,7 @@ export const VoiceHud: React.FC = () => {
 
   const transitionToPhase = useCallback(
     (nextPhase: VoiceHudPhase, announcement?: string, errText = '') => {
+      if (isMobileDisabledRef.current) return;
       phaseRef.current = nextPhase;
       phaseStartTimeRef.current = performance.now();
       setPhase(nextPhase);
@@ -1499,6 +1453,7 @@ export const VoiceHud: React.FC = () => {
     (msg: string) => {
       clearAllTimers();
       releaseMediaAndRecognizer(true);
+      if (isMobileDisabledRef.current) return;
       playDictationClick('error', settingsRef.current.clickVolume);
       transitionToPhase('error', `Dictation failed: ${msg}`, msg);
       holdTimerRef.current = window.setTimeout(() => {
@@ -1515,6 +1470,12 @@ export const VoiceHud: React.FC = () => {
       const srCopy = pcmSampleRateRef.current;
       const hadVoiceSignal = peakEnergySeenRef.current > 0.04 && chunksCopy.length > 4;
       releaseMediaAndRecognizer(true);
+
+      if (isMobileDisabledRef.current) {
+        pcmChunksRef.current = [];
+        capturedTargetRef.current = null;
+        return;
+      }
 
       let finalCandidate = (rawText || '').trim();
 
@@ -1535,7 +1496,11 @@ export const VoiceHud: React.FC = () => {
       const savedTarget = capturedTargetRef.current;
       capturedTargetRef.current = null;
 
+      if (isMobileDisabledRef.current) return;
+
       const result = await insertAndVerifyTranscript(savedTarget, finalCandidate);
+      if (isMobileDisabledRef.current) return;
+
       if (result.status === 'empty') {
         showErrorAndClose('No speech detected — try again');
         return;
@@ -1567,7 +1532,7 @@ export const VoiceHud: React.FC = () => {
   }, [clearAllTimers, releaseMediaAndRecognizer, transitionToPhase]);
 
   const stopAndTranscribe = useCallback(() => {
-    if (phaseRef.current !== 'recording') return;
+    if (isMobileDisabledRef.current || phaseRef.current !== 'recording') return;
     clearAllTimers();
     transitionToPhase('transcribing', 'Transcribing speech');
 
@@ -1649,6 +1614,7 @@ export const VoiceHud: React.FC = () => {
 
   const startListening = useCallback(
     async (preferLastFocusedTarget = false) => {
+      if (isMobileDisabledRef.current) return;
       if (phaseRef.current === 'recording' || phaseRef.current === 'transcribing') return;
 
       clearAllTimers();
@@ -1661,7 +1627,7 @@ export const VoiceHud: React.FC = () => {
       recognitionFatalErrorRef.current = null;
       peakEnergySeenRef.current = 0;
 
-      // Capture activeElement (or fall back to lastFocusedTargetRef when triggered via touch/floating button)
+      // Capture activeElement (or fall back to lastFocusedTargetRef when triggered via PC Anywhere / trigger button)
       const directTarget = captureFocusedTarget(
         typeof document !== 'undefined' ? document.activeElement : null
       );
@@ -1688,7 +1654,7 @@ export const VoiceHud: React.FC = () => {
         return;
       }
 
-      // Start Web Speech API synchronously inside the user gesture FIRST so mobile & desktop
+      // Start Web Speech API synchronously inside the user gesture FIRST so desktop
       // browsers never block rec.start() or clip the first syllables of speech.
       const SpeechRec =
         (window as unknown as { SpeechRecognition?: any; webkitSpeechRecognition?: any }).SpeechRecognition ||
@@ -1801,6 +1767,19 @@ export const VoiceHud: React.FC = () => {
         return;
       }
 
+      if (isMobileDisabledRef.current) {
+        try {
+          stream.getTracks().forEach((t) => t.stop());
+        } catch {}
+        if (recInstance) {
+          try {
+            recInstance.abort();
+          } catch {}
+          recognitionRef.current = null;
+        }
+        return;
+      }
+
       const audioTracks =
         typeof stream.getAudioTracks === 'function'
           ? stream.getAudioTracks()
@@ -1868,7 +1847,7 @@ export const VoiceHud: React.FC = () => {
       }
 
       playDictationClick('start', settingsRef.current.clickVolume);
-      transitionToPhase('recording', 'Listening — speak now, press Ctrl+Space or tap to finish');
+      transitionToPhase('recording', 'Listening — speak now, press Ctrl+Space or Enter to finish');
     },
     [
       clearAllTimers,
@@ -1880,10 +1859,37 @@ export const VoiceHud: React.FC = () => {
     ]
   );
 
-  // Listen for custom trigger events (from Floating Mic button, PiP window, or System Core)
+  // Release any active mic/recognizer/timers/animation if viewport changes to mobile
   useEffect(() => {
+    if (!isMobileDisabled) return;
+    clearAllTimers();
+    releaseMediaAndRecognizer(true);
+    if (rafIdRef.current !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    capturedTargetRef.current = null;
+    transcriptsRef.current = [];
+    interimTranscriptRef.current = '';
+    accumulatedPriorTranscriptRef.current = '';
+    pcmChunksRef.current = [];
+    opacityRef.current = 0;
+    springWidthRef.current = { pos: 0, vel: 0 };
+    if (phaseRef.current !== 'idle') {
+      phaseRef.current = 'idle';
+      setPhase('idle');
+    }
+    setErrorMessage('');
+    setLiveAnnouncement('');
+    setLivePreviewText('');
+    setIsHovered(false);
+  }, [isMobileDisabled, clearAllTimers, releaseMediaAndRecognizer]);
+
+  // Listen for custom trigger events (from PC Anywhere PiP window or System Core)
+  useEffect(() => {
+    if (isMobileDisabled) return;
     const onTrigger = () => {
-      if (!settingsRef.current.enabled) return;
+      if (isMobileDisabledRef.current || !settingsRef.current.enabled) return;
       if (phaseRef.current === 'recording') {
         stopAndTranscribe();
       } else if (
@@ -1896,69 +1902,13 @@ export const VoiceHud: React.FC = () => {
     };
     window.addEventListener(VOICE_HUD_TRIGGER_EVENT, onTrigger);
     return () => window.removeEventListener(VOICE_HUD_TRIGGER_EVENT, onTrigger);
-  }, [startListening, stopAndTranscribe]);
-
-  // Phone In-App Gesture Shortcut (works strictly inside the FLUX app; stops when app is hidden)
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return;
-
-    let tapTimes: number[] = [];
-    const onTouchStart = (e: TouchEvent) => {
-      const ps = phoneSettingsRef.current;
-      const vs = settingsRef.current;
-      if (!vs.enabled || !ps.phoneEnabled || ps.gesture === 'floating-only') return;
-
-      const targetEl = e.target instanceof Element ? e.target : null;
-      if (targetEl && targetEl.closest('[data-voice-hud-ignore]')) return;
-
-      // Two-finger tap anywhere in app
-      if (ps.gesture === 'two-finger-tap' && e.touches.length === 2) {
-        e.preventDefault();
-        if (phaseRef.current === 'recording') {
-          stopAndTranscribe();
-        } else if (phaseRef.current === 'idle' || phaseRef.current === 'done' || phaseRef.current === 'error') {
-          startListening(true);
-        }
-        return;
-      }
-
-      if (e.touches.length !== 1) return;
-      // Ignore single-finger multi-tap if tapping directly on buttons/links
-      if (targetEl && targetEl.closest('button, a, select, [role="button"]')) return;
-
-      const now = Date.now();
-      tapTimes = tapTimes.filter((t) => now - t < 480);
-      tapTimes.push(now);
-
-      const requiredTaps = ps.gesture === 'triple-tap' ? 3 : ps.gesture === 'double-tap' ? 2 : 0;
-      if (requiredTaps > 0 && tapTimes.length >= requiredTaps) {
-        tapTimes = [];
-        if (phaseRef.current === 'recording') {
-          stopAndTranscribe();
-        } else if (phaseRef.current === 'idle' || phaseRef.current === 'done' || phaseRef.current === 'error') {
-          startListening(true);
-        }
-      }
-    };
-
-    const onVisibilityChange = () => {
-      // Strictly app-only on phone: if the user switches apps or locks screen, release microphone
-      if (document.hidden && phaseRef.current === 'recording') {
-        cancelListening();
-      }
-    };
-
-    window.addEventListener('touchstart', onTouchStart, { passive: false });
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.removeEventListener('touchstart', onTouchStart);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [cancelListening, startListening, stopAndTranscribe]);
+  }, [isMobileDisabled, startListening, stopAndTranscribe]);
 
   // Global keyboard listener (capture phase so Esc / Enter / Ctrl+Space never leak into focused inputs)
   useEffect(() => {
+    if (isMobileDisabled) return;
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isMobileDisabledRef.current) return;
       const currentSettings = settingsRef.current;
       if (!currentSettings.enabled) return;
 
@@ -2005,7 +1955,7 @@ export const VoiceHud: React.FC = () => {
     return () => {
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
     };
-  }, [cancelListening, startListening, stopAndTranscribe]);
+  }, [isMobileDisabled, cancelListening, startListening, stopAndTranscribe]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -2019,63 +1969,9 @@ export const VoiceHud: React.FC = () => {
     };
   }, [clearAllTimers, releaseMediaAndRecognizer]);
 
-  const showFloatingMicButton =
-    settings.enabled && phoneSettings.phoneEnabled && phoneSettings.showFloatingMic;
-
-  const handleFloatingPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    // Prevent focus loss on the active <input>/<textarea> when tapping the floating mic!
-    e.preventDefault();
-    const rect = e.currentTarget.getBoundingClientRect();
-    dragStateRef.current = {
-      dragging: true,
-      moved: false,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: rect.left,
-      origY: rect.top,
-    };
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {}
-  };
-
-  const handleFloatingPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const ds = dragStateRef.current;
-    if (!ds.dragging) return;
-    const dx = e.clientX - ds.startX;
-    const dy = e.clientY - ds.startY;
-    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
-      ds.moved = true;
-      const maxX = Math.max(60, (typeof window !== 'undefined' ? window.innerWidth : 390) - 56);
-      const maxY = Math.max(60, (typeof window !== 'undefined' ? window.innerHeight : 844) - 56);
-      const nextX = Math.max(8, Math.min(maxX, Math.round(ds.origX + dx)));
-      const nextY = Math.max(8, Math.min(maxY, Math.round(ds.origY + dy)));
-      updatePhoneSettings((prev) => ({
-        ...prev,
-        floatingPos: { x: nextX, y: nextY },
-      }));
-    }
-  };
-
-  const handleFloatingPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const ds = dragStateRef.current;
-    if (!ds.dragging) return;
-    ds.dragging = false;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {}
-    if (!ds.moved) {
-      if (phaseRef.current === 'recording') {
-        stopAndTranscribe();
-      } else if (
-        phaseRef.current === 'idle' ||
-        phaseRef.current === 'done' ||
-        phaseRef.current === 'error'
-      ) {
-        startListening(true);
-      }
-    }
-  };
+  if (isMobileDisabled) {
+    return null;
+  }
 
   return (
     <>
@@ -2201,77 +2097,6 @@ export const VoiceHud: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* In-App Floating Voice Mic Trigger (Phone & PC Quick-Tap, Draggable & Focus-Preserving) */}
-      {showFloatingMicButton && (
-        <button
-          type="button"
-          data-testid="voice-hud-floating-mic"
-          data-voice-hud-ignore="true"
-          aria-label={
-            phase === 'recording'
-              ? 'Stop voice dictation'
-              : 'Start voice dictation (drag to move)'
-          }
-          title={
-            phase === 'recording'
-              ? 'Tap to stop & insert dictation'
-              : 'Tap to dictate into focused field (drag to reposition)'
-          }
-          onPointerDown={handleFloatingPointerDown}
-          onPointerMove={handleFloatingPointerMove}
-          onPointerUp={handleFloatingPointerUp}
-          style={{
-            position: 'fixed',
-            ...(phoneSettings.floatingPos
-              ? {
-                  left: `${phoneSettings.floatingPos.x}px`,
-                  top: `${phoneSettings.floatingPos.y}px`,
-                }
-              : {
-                  right: '18px',
-                  bottom: '22px',
-                }),
-            width: '44px',
-            height: '44px',
-            borderRadius: '22px',
-            zIndex: 55,
-            background: phase === 'recording' ? '#FAFAFA' : 'rgba(8,8,8,0.94)',
-            color: phase === 'recording' ? '#09090B' : '#FAFAFA',
-            border:
-              phase === 'recording'
-                ? '2px solid #A2BCFF'
-                : '1px solid rgba(255,255,255,0.14)',
-            boxShadow:
-              phase === 'recording'
-                ? '0 0 0 4px rgba(162,188,255,0.25), 0 8px 24px rgba(0,0,0,0.6)'
-                : '0 8px 24px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'grab',
-            touchAction: 'none',
-            userSelect: 'none',
-            WebkitUserSelect: 'none',
-          }}
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-            <line x1="12" x2="12" y1="19" y2="22" />
-          </svg>
-        </button>
-      )}
     </>
   );
 };

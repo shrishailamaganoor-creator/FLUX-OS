@@ -4,14 +4,15 @@ import {
   DEFAULT_VOICE_HUD_SETTINGS,
   DEFAULT_VOICE_HUD_HOTKEY,
   VOICE_HUD_STORAGE_KEY,
-  DEFAULT_PHONE_VOICE_SETTINGS,
   sanitizeVoiceHudSettings,
-  sanitizePhoneVoiceSettings,
   loadVoiceHudSettings,
   matchesVoiceHudChord,
   validateCapturedShortcut,
   stepAnalyticSpring,
   formatHotkeyChips,
+  isMobileVoiceHudDisabled,
+  triggerVoiceHudToggle,
+  openPcAnywhereMiniWindow,
 } from './VoiceHud';
 
 test('sanitizeVoiceHudSettings falls back safely on null or malformed objects', () => {
@@ -142,23 +143,133 @@ test('stepAnalyticSpring clamps dt to 50ms and converges cleanly to target width
   assert.equal(state.vel, 0);
 });
 
-test('sanitizePhoneVoiceSettings validates resettable phone gesture and button coordinates', () => {
-  assert.deepEqual(sanitizePhoneVoiceSettings(null), DEFAULT_PHONE_VOICE_SETTINGS);
+test('isMobileVoiceHudDisabled detects mobile UAs, coarse touch pointers, and <768px viewports while allowing 1440px desktop', () => {
+  const desktopUa =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+  const finePointer = () => ({ matches: false });
+  const coarsePointer = (query: string) => ({ matches: query === '(pointer: coarse)' });
 
-  const custom = sanitizePhoneVoiceSettings({
-    showFloatingMic: false,
-    gesture: 'triple-tap',
-    floatingPos: { x: 48, y: 96 },
-  });
-  assert.equal(custom.showFloatingMic, false);
-  assert.equal(custom.gesture, 'triple-tap');
-  assert.deepEqual(custom.floatingPos, { x: 48, y: 96 });
+  // SSR / Node without window does not throw and defaults to enabled
+  assert.equal(isMobileVoiceHudDisabled(), false);
 
-  const invalidGesture = sanitizePhoneVoiceSettings({
-    gesture: 'unknown-gesture',
-    floatingPos: { x: 'invalid', y: 10 },
-  });
-  assert.equal(invalidGesture.gesture, 'two-finger-tap');
-  assert.equal(invalidGesture.floatingPos, null);
+  // Desktop 1440px with fine pointer -> enabled (disabled === false)
+  assert.equal(
+    isMobileVoiceHudDisabled({
+      userAgent: desktopUa,
+      innerWidth: 1440,
+      matchMedia: finePointer,
+    }),
+    false
+  );
+
+  // Boundary 768px with desktop UA and fine pointer -> enabled (disabled === false)
+  assert.equal(
+    isMobileVoiceHudDisabled({
+      userAgent: desktopUa,
+      innerWidth: 768,
+      matchMedia: finePointer,
+    }),
+    false
+  );
+
+  // Narrow mobile viewport widths (< 768px) -> disabled (true)
+  assert.equal(
+    isMobileVoiceHudDisabled({
+      userAgent: desktopUa,
+      innerWidth: 390,
+      matchMedia: finePointer,
+    }),
+    true
+  );
+  assert.equal(
+    isMobileVoiceHudDisabled({
+      userAgent: desktopUa,
+      innerWidth: 767,
+      matchMedia: finePointer,
+    }),
+    true
+  );
+
+  // Coarse touch pointer -> disabled (true), even at desktop width
+  assert.equal(
+    isMobileVoiceHudDisabled({
+      userAgent: desktopUa,
+      innerWidth: 1440,
+      matchMedia: coarsePointer,
+    }),
+    true
+  );
+
+  // Mobile user agents -> disabled (true), even at wide viewport with fine pointer
+  const mobileUas = [
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Mobile Safari/537.36',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148',
+    'Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15',
+    'Mozilla/5.0 (iPod touch; CPU iPhone OS 15_0 like Mac OS X)',
+    'Mozilla/5.0 (BlackBerry; U; BlackBerry 9900; en)',
+    'Mozilla/5.0 (compatible; MSIE 10.0; Windows Phone 8.0; IEMobile/10.0)',
+    'Opera/9.80 (J2ME/MIDP; Opera Mini/9.80; U; en)',
+    'Custom Mobile Browser',
+  ];
+  for (const ua of mobileUas) {
+    assert.equal(
+      isMobileVoiceHudDisabled({
+        userAgent: ua,
+        innerWidth: 1440,
+        matchMedia: finePointer,
+      }),
+      true,
+      `Expected mobile UA to disable VoiceHud: ${ua}`
+    );
+  }
+});
+
+test('triggerVoiceHudToggle and openPcAnywhereMiniWindow no-op on mobile and work on desktop', async () => {
+  const prevWindow = (globalThis as any).window;
+  const dispatched: string[] = [];
+  let pipCalled = false;
+
+  try {
+    // Mobile viewport (390px) -> neither triggers events nor opens PC Anywhere mini window
+    (globalThis as any).window = {
+      innerWidth: 390,
+      navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)' },
+      matchMedia: () => ({ matches: true }),
+      dispatchEvent: (ev: Event) => {
+        dispatched.push(ev.type);
+        return true;
+      },
+      documentPictureInPicture: {
+        requestWindow: async () => {
+          pipCalled = true;
+          return null;
+        },
+      },
+    };
+    assert.equal(isMobileVoiceHudDisabled(), true);
+    triggerVoiceHudToggle();
+    const mobilePip = await openPcAnywhereMiniWindow();
+    assert.equal(dispatched.length, 0);
+    assert.equal(mobilePip, false);
+    assert.equal(pipCalled, false);
+
+    // Desktop viewport (1440px) -> triggerVoiceHudToggle dispatches trigger event
+    (globalThis as any).window = {
+      innerWidth: 1440,
+      navigator: {
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0 Safari/537.36',
+      },
+      matchMedia: () => ({ matches: false }),
+      dispatchEvent: (ev: Event) => {
+        dispatched.push(ev.type);
+        return true;
+      },
+    };
+    assert.equal(isMobileVoiceHudDisabled(), false);
+    triggerVoiceHudToggle();
+    assert.deepEqual(dispatched, ['flux-voice-hud-trigger']);
+  } finally {
+    (globalThis as any).window = prevWindow;
+  }
 });
 

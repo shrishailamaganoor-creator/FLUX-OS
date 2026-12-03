@@ -29,8 +29,8 @@ import {
   formatTime12h,
 } from "./utils/dayflowState";
 import {
+  VOICE_HUD_STORAGE_KEY,
   useVoiceHudSettings,
-  useVoiceHudPhoneSettings,
   formatHotkeyChips,
   validateCapturedShortcut,
   DEFAULT_VOICE_HUD_SETTINGS,
@@ -38,12 +38,14 @@ import {
   playDictationClick,
   openPcAnywhereMiniWindow,
   triggerVoiceHudToggle,
+  isMobileVoiceHudDisabled,
 } from "./components/VoiceHud";
 import { TaskCompletionTrends } from "./components/TaskCompletionTrends";
+import fluxBus, { FLUX_EVENTS, FLUX_STATUSES, FLUX_STORAGE_KEYS, getTodayKey } from "./flux-bus.js";
 
 const NexoraContext = createContext(null);
 
-    // IndexedDB helpers for Style Lab Wardrobe & Innovation Canvas Media
+    // IndexedDB helpers for Innovation Canvas Media
     function openMediaDB() {
       return new Promise((resolve) => {
         try {
@@ -208,8 +210,6 @@ const NexoraContext = createContext(null);
           return <svg {...props}><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></svg>;
         case 'academy':
           return <svg {...props}><path d="M22 10v6M2 10l10-5 10 5-10 5z" /><path d="M6 12v5c3 3 9 3 12 0v-5" /></svg>;
-        case 'bank':
-          return <svg {...props}><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /><line x1="6" y1="15" x2="10" y2="15" /></svg>;
         case 'missions':
           return <svg {...props}><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>;
         case 'skills':
@@ -381,11 +381,11 @@ const NexoraContext = createContext(null);
         ],
         portals: [
           { id: 'academy', code: 'P1', label: 'ACADEMY', x: 75, y: 54, w: 92, h: 54 },
-          { id: 'bank', code: 'P2', label: 'WALLET', x: 181, y: 54, w: 92, h: 54 },
+          { id: 'focus', code: 'P2', label: 'FOCUS', x: 181, y: 54, w: 92, h: 54 },
           { id: 'missions', code: 'P3', label: 'MISSIONS', x: 287, y: 54, w: 92, h: 54 },
           { id: 'skills', code: 'P4', label: 'SKILLS', x: 393, y: 54, w: 92, h: 54 },
           { id: 'projects', code: 'P5', label: 'PROJECTS', x: 499, y: 54, w: 92, h: 54 },
-          { id: 'habits', code: 'P6', label: 'HABITS', x: 605, y: 54, w: 92, h: 54 }
+          { id: 'dashboard', code: 'P6', label: 'TODAY', x: 605, y: 54, w: 92, h: 54 }
         ]
       });
 
@@ -783,14 +783,13 @@ const NexoraContext = createContext(null);
       );
     };
 
-    // 4B. Upgraded Vector Snake Game (Speed Control, Grid Rendering, Queue Input + Secret Trapdoor)
-    const VectorSnakeGame = ({ bestScore, onNewBest, soundEnabled, onUnlockVault }) => {
+    // 4B. Upgraded Vector Snake Game (Speed Control, Grid Rendering, Queue Input)
+    const VectorSnakeGame = ({ bestScore, onNewBest, soundEnabled }) => {
       const [running, setRunning] = useState(false);
       const [gameOver, setGameOver] = useState(false);
       const [score, setScore] = useState(0);
       const [speedMs, setSpeedMs] = useState(145);
       const canvasRef = useRef(null);
-      const secretSeqRef = useRef({ armedH: false, timestamp: 0 });
       const hoveredRef = useRef(false);
 
       const stateRef = useRef({
@@ -800,37 +799,6 @@ const NexoraContext = createContext(null);
         food: { x: 12, y: 6 },
         score: 0
       });
-
-      useEffect(() => {
-        const handleSecretKey = (e) => {
-          const tag = (e.target?.tagName || '').toLowerCase();
-          if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-
-          const k = e.key.toLowerCase();
-          const now = Date.now();
-
-          if (k === 'h' && (e.ctrlKey || e.metaKey || hoveredRef.current || running)) {
-            e.preventDefault();
-            secretSeqRef.current = { armedH: true, timestamp: now };
-            return;
-          }
-
-          if (k === 'o' && secretSeqRef.current.armedH && now - secretSeqRef.current.timestamp < 2500) {
-            e.preventDefault();
-            secretSeqRef.current = { armedH: false, timestamp: 0 };
-            playTactileClick(soundEnabled, 1240, 30);
-            if (onUnlockVault) onUnlockVault();
-            return;
-          }
-
-          if (k !== 'control' && k !== 'meta' && k !== 'shift') {
-            secretSeqRef.current = { armedH: false, timestamp: 0 };
-          }
-        };
-
-        window.addEventListener('keydown', handleSecretKey);
-        return () => window.removeEventListener('keydown', handleSecretKey);
-      }, [running, soundEnabled, onUnlockVault]);
 
       const drawBoard = useCallback(() => {
         const ctx = canvasRef.current?.getContext('2d');
@@ -1196,41 +1164,16 @@ const NexoraContext = createContext(null);
       );
     };
 
-    // Execution Hub Sub-View Switcher Bar (Shared across Missions, Projects, Academy)
+    // Execution Hub Sub-View Switcher Bar (Shared across Missions, Projects, Academy & Study Vault)
     const ExecutionHubSubNav = ({ current, onSelect }) => (
       <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border" style={{ backgroundColor: 'var(--bg-surface)' }}>
         <span className="font-mono text-[10px] uppercase tracking-wider px-2" style={{ color: 'var(--ink-muted)' }}>
           EXECUTION HUB:
         </span>
         {[
-          { id: 'missions', label: 'Missions & ₹ Bounties', icon: 'missions' },
+          { id: 'missions', label: 'Missions', icon: 'missions' },
           { id: 'projects', label: 'Project Lab', icon: 'projects' },
-          { id: 'academy', label: 'Academy Matrix', icon: 'academy' }
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => onSelect(tab.id)}
-            className={`px-3 py-1 rounded-md text-xs font-mono inline-flex items-center gap-1.5 transition ${
-              current === tab.id ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
-            }`}
-          >
-            <Icon name={tab.icon} size={13} />
-            <span>{tab.label}</span>
-          </button>
-        ))}
-      </div>
-    );
-
-    // Wallet Hub Sub-View Switcher Bar (Shared across My Wallet & Pay Yourself First Allocator)
-    const WalletHubSubNav = ({ current, onSelect }) => (
-      <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border" style={{ backgroundColor: 'var(--bg-surface)' }}>
-        <span className="font-mono text-[10px] uppercase tracking-wider px-2" style={{ color: 'var(--ink-muted)' }}>
-          WALLET HUB:
-        </span>
-        {[
-          { id: 'bank', label: 'My Wallet & Ledger', icon: 'bank' },
-          { id: 'money-allocator', label: 'Pay Yourself First', icon: 'shield' }
+          { id: 'academy', label: 'Academy & Vault', icon: 'academy' }
         ].map((tab) => (
           <button
             key={tab.id}
@@ -1254,7 +1197,7 @@ const NexoraContext = createContext(null);
           BIO-STATE HUB:
         </span>
         {[
-          { id: 'bio-state', label: 'Bio-State & NSDR Lab', icon: 'clock' },
+          { id: 'pulse', label: 'Pulse (Telemetry & Bio-State)', icon: 'clock' },
           { id: 'life-audit', label: 'Life Wheel & Life in Weeks', icon: 'habits' }
         ].map((tab) => (
           <button
@@ -1272,19 +1215,175 @@ const NexoraContext = createContext(null);
       </div>
     );
 
+    // 1-Tap 3-State Status Selector ("Sharp" | "Steady" | "Drained") synced via FluxEventBus
+    const FLUX_STATUS_OPTIONS = [
+      { id: FLUX_STATUSES.SHARP, label: 'Sharp', hint: 'High clarity', color: 'var(--status-ok)' },
+      { id: FLUX_STATUSES.STEADY, label: 'Steady', hint: 'Baseline flow', color: 'var(--accent)' },
+      { id: FLUX_STATUSES.DRAINED, label: 'Drained', hint: 'Low bandwidth', color: 'var(--status-warn)' },
+    ];
+
+    const FluxStatusBar = ({ source = 'home', readOnly = false }) => {
+      const { data, notify } = useContext(NexoraContext);
+      const [statusState, setStatusState] = useState(() => fluxBus.getStatus());
+
+      useEffect(() => {
+        const refresh = () => setStatusState(fluxBus.getStatus());
+        const offChanged = fluxBus.on(FLUX_EVENTS.STATUS_CHANGED, refresh);
+        const offReset = fluxBus.on(FLUX_EVENTS.STATE_RESET, refresh);
+        return () => {
+          offChanged();
+          offReset();
+        };
+      }, []);
+
+      const handleSelect = (nextStatus) => {
+        if (readOnly) return;
+        playTactileClick(data.profile.soundEnabled, 880, 12);
+        const updated = fluxBus.setStatus(nextStatus, { source });
+        setStatusState(updated);
+        notify(`Status set to ${nextStatus}`);
+      };
+
+      const activeOpt = FLUX_STATUS_OPTIONS.find((o) => o.id === statusState.status) || FLUX_STATUS_OPTIONS[1];
+      const updatedLabel = statusState.updatedAt
+        ? new Date(statusState.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : 'Default';
+
+      return (
+        <div
+          className="arch-panel rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+          data-testid={`flux-status-bar-${source}`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: activeOpt.color }}
+            />
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
+                {readOnly ? 'BIO-STATE SIGNAL // READ-ONLY' : 'FEELING // 1-TAP BIO-STATUS'}
+              </div>
+              <div className="text-xs font-medium truncate" style={{ color: 'var(--ink-secondary)' }}>
+                {readOnly ? (
+                  <>
+                    Current state: <strong style={{ color: activeOpt.color }}>{activeOpt.label}</strong> &bull; {activeOpt.hint}
+                  </>
+                ) : (
+                  'Tap your current cognitive bandwidth — auto-syncs across Home, Focus & Pulse'
+                )}
+              </div>
+            </div>
+          </div>
+
+          {readOnly ? (
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                className="px-3 py-1 rounded-full border font-mono text-xs font-semibold"
+                style={{
+                  color: activeOpt.color,
+                  borderColor: activeOpt.color,
+                  backgroundColor: 'var(--bg-canvas)'
+                }}
+              >
+                {activeOpt.label}
+              </span>
+              <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                {updatedLabel}
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {FLUX_STATUS_OPTIONS.map((opt) => {
+                const isActive = statusState.status === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleSelect(opt.id)}
+                    aria-pressed={isActive}
+                    className={`px-3 py-1.5 rounded-full border text-xs font-mono inline-flex items-center gap-1.5 transition cursor-pointer ${
+                      isActive ? 'font-semibold' : 'arch-btn-ghost'
+                    }`}
+                    style={
+                      isActive
+                        ? {
+                            backgroundColor: 'var(--bg-elevated)',
+                            borderColor: opt.color,
+                            color: opt.color
+                          }
+                        : undefined
+                    }
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{ backgroundColor: opt.color }}
+                    />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+              <span className="font-mono text-[10px] tabular-nums pl-1" style={{ color: 'var(--ink-muted)' }}>
+                {updatedLabel}
+              </span>
+            </div>
+          )}
+        </div>
+      );
+    };
+
     // 5. MAIN NEXORA VIEWS
-      // VIEW 1: COMMAND CENTER (Interactive Bento Workbench + Quick Capture + Focus)
+      // VIEW 1: TODAY (Telemetry Workbench + Executive Lab)
       const DashboardView = () => {
-        const { awardXP, completeMission, data, focusLabel, focusMinutes, mediaMap, notify, secondsLeft, setActiveTab, setConfirmResetModal, setData, setFocusLabel, setFocusMinutes, setMediaMap, setProfileModal, setSecondsLeft, setTimerRunning, telemetry, timerRunning } = useContext(NexoraContext);
+        const { awardXP, completeMission, data, focusLabel, focusMinutes, notify, secondsLeft, setActiveTab, setData, setProfileModal, setTodayHubTab, telemetry, timerRunning, todayHubTab } = useContext(NexoraContext);
         const [quickType, setQuickType] = useState('mission');
         const [quickTitle, setQuickTitle] = useState('');
         const [quickMeta, setQuickMeta] = useState('');
+        const [newHabitName, setNewHabitName] = useState('');
+        const [isMobileVoiceDisabled, setIsMobileVoiceDisabled] = useState(() => isMobileVoiceHudDisabled());
+        const [quickScratchpad, setQuickScratchpad] = useState(() => {
+          try {
+            return localStorage.getItem('FLUX_QUICK_SCRATCHPAD_V1') || '';
+          } catch {
+            return '';
+          }
+        });
+        const liveNoteRef = useRef(null);
+
+        useEffect(() => {
+          try {
+            localStorage.setItem('FLUX_QUICK_SCRATCHPAD_V1', quickScratchpad);
+          } catch {}
+        }, [quickScratchpad]);
+
+        useEffect(() => {
+          if (liveNoteRef.current) {
+            try {
+              liveNoteRef.current.textContent = localStorage.getItem('FLUX_LIVE_NOTEPAD_V1') || '';
+            } catch {}
+          }
+        }, [todayHubTab]);
+
+        useEffect(() => {
+          const checkMobileVoice = () => setIsMobileVoiceDisabled(isMobileVoiceHudDisabled());
+          checkMobileVoice();
+          window.addEventListener('resize', checkMobileVoice);
+          const mql = typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)') : null;
+          if (mql && typeof mql.addEventListener === 'function') {
+            mql.addEventListener('change', checkMobileVoice);
+          }
+          return () => {
+            window.removeEventListener('resize', checkMobileVoice);
+            if (mql && typeof mql.removeEventListener === 'function') {
+              mql.removeEventListener('change', checkMobileVoice);
+            }
+          };
+        }, []);
 
         const handleQuickCapture = (e) => {
           e.preventDefault();
           if (!quickTitle.trim()) return;
           playTactileClick(data.profile.soundEnabled, 880, 14);
-          const today = new Date().toISOString().split('T')[0];
+          const today = getTodayKey();
 
           if (quickType === 'mission') {
             const newTask = {
@@ -1302,18 +1401,6 @@ const NexoraContext = createContext(null);
             };
             setData((prev) => ({ ...prev, tasks: [newTask, ...prev.tasks] }));
             notify('Mission queued in Mission Control');
-          } else if (quickType === 'expense' || quickType === 'income') {
-            const amt = Math.abs(Number(quickMeta) || 0);
-            const newTx = {
-              id: 'tx-' + Date.now(),
-              title: quickTitle.trim(),
-              amount: amt,
-              type: quickType === 'income' ? 'credit' : 'debit',
-              category: quickType === 'income' ? 'Deposit' : 'Operations',
-              date: today
-            };
-            setData((prev) => ({ ...prev, transactions: [newTx, ...prev.transactions] }));
-            notify(`Logged ₹${amt} ${quickType} in Wallet`);
           } else if (quickType === 'subject') {
             const newSub = {
               id: 'sub-' + Date.now(),
@@ -1352,6 +1439,8 @@ const NexoraContext = createContext(null);
         // Sync with Dayflow Exams & Assignment Submissions for Today 2-slide card & Priority Mission Queue
         const [dfState, setDfState] = useState(() => loadDayflowState());
         const [todayCardSlide, setTodayCardSlide] = useState('top3'); // 'top3' | 'submissions'
+        const [homeStream, setHomeStream] = useState(() => fluxBus.getHomeStream(10));
+        const [busHabits, setBusHabits] = useState(() => fluxBus.getHabitCheckins());
 
         useEffect(() => {
           const refreshDf = () => setDfState(loadDayflowState());
@@ -1360,6 +1449,23 @@ const NexoraContext = createContext(null);
           return () => {
             window.removeEventListener('flux-dayflow-updated', refreshDf);
             window.removeEventListener('storage', refreshDf);
+          };
+        }, []);
+
+        useEffect(() => {
+          const refreshStream = () => setHomeStream(fluxBus.getHomeStream(10));
+          const refreshHabits = () => setBusHabits(fluxBus.getHabitCheckins());
+          const refreshAll = () => {
+            refreshStream();
+            refreshHabits();
+          };
+          const offStream = fluxBus.on(FLUX_EVENTS.HOME_STREAM_UPDATED, refreshStream);
+          const offHabit = fluxBus.on(FLUX_EVENTS.HABIT_CHECKED_IN, refreshHabits);
+          const offReset = fluxBus.on(FLUX_EVENTS.STATE_RESET, refreshAll);
+          return () => {
+            offStream();
+            offHabit();
+            offReset();
           };
         }, []);
 
@@ -1427,6 +1533,53 @@ const NexoraContext = createContext(null);
         if (!anyDone(ymd(cur))) cur.setDate(cur.getDate() - 1);
         while (anyDone(ymd(cur))) { overallStreak++; cur.setDate(cur.getDate() - 1); }
 
+        const toggleTodayHabit = (habitId) => {
+          playTactileClick(data.profile.soundEnabled, 860, 12);
+          let earnedXP = false;
+          setData((prev) => ({
+            ...prev,
+            habits: (prev.habits || []).map((h) => {
+              if (h.id !== habitId) return h;
+              const nextLogs = { ...(h.logs || {}) };
+              if (nextLogs[todayKey]) {
+                delete nextLogs[todayKey];
+              } else {
+                nextLogs[todayKey] = true;
+                earnedXP = true;
+              }
+              return { ...h, logs: nextLogs, streak: streakOf(nextLogs) };
+            })
+          }));
+          if (earnedXP) awardXP(25, `Verified habit on ${todayKey}`);
+        };
+
+        const addHabitProtocol = (e) => {
+          e.preventDefault();
+          const clean = newHabitName.trim();
+          if (!clean) return;
+          const item = { id: 'h-' + Date.now(), name: clean, targetMin: 60, streak: 0, logs: {} };
+          setData((prev) => ({ ...prev, habits: [...(prev.habits || []), item] }));
+          setNewHabitName('');
+          notify('Habit protocol registered');
+        };
+
+        const deleteHabitProtocol = (id) => {
+          setData((prev) => ({ ...prev, habits: (prev.habits || []).filter((h) => h.id !== id) }));
+          notify('Removed habit protocol');
+        };
+
+        const toggleTodayShield = () => {
+          playTactileClick(data.profile.soundEnabled, 700, 14);
+          const wasActive = !!shields[todayKey];
+          setData((prev) => {
+            const nextShields = { ...(prev.habitShields || {}) };
+            if (nextShields[todayKey]) delete nextShields[todayKey];
+            else nextShields[todayKey] = true;
+            return { ...prev, habitShields: nextShields };
+          });
+          notify(wasActive ? `Removed Rest Day Shield (${todayKey})` : `Rest Day Shield active (${todayKey})`);
+        };
+
         const cd = data.profile.countdown || { name: '', date: '' };
         const setCountdown = (patch) =>
           setData((prev) => ({ ...prev, profile: { ...prev.profile, countdown: { ...cd, ...patch } } }));
@@ -1437,16 +1590,8 @@ const NexoraContext = createContext(null);
           daysToGo = Math.round((target - start) / 86400000);
         }
 
-        const totalFocusMins = (data.focusSessions || []).reduce((a, b) => a + (b.minutes || 0), 0);
-        const totalMissionsCount = telemetry.pendingMissions + telemetry.completedMissions;
-        const missionCompletionPct = totalMissionsCount > 0 ? Math.round((telemetry.completedMissions / totalMissionsCount) * 100) : 0;
-        const capitalRatioPct = telemetry.netBalance > 0 ? Math.min(100, Math.max(15, Math.round((telemetry.totalSaved / Math.max(1, telemetry.netBalance + telemetry.totalSaved)) * 100))) : 0;
-        const totalFocusSec = Math.max(1, focusMinutes * 60);
-        const focusElapsedPct = Math.min(100, Math.max(0, Math.round(((totalFocusSec - secondsLeft) / totalFocusSec) * 100)));
-        const ringRadius = 54;
-        const ringCircumference = 2 * Math.PI * ringRadius;
-        const ringDashOffset = ringCircumference * (1 - (timerRunning || secondsLeft < totalFocusSec ? (totalFocusSec - secondsLeft) / totalFocusSec : 0));
         const completedTop3Count = slots.filter((s) => s.done && s.text.trim()).length;
+        const openExecutiveDecisions = (data.decisions || []).filter((d) => !d.resolved).length;
 
         return (
           <div className="space-y-6">
@@ -1455,13 +1600,41 @@ const NexoraContext = createContext(null);
               <div>
                 <div className="font-mono text-[11px] uppercase tracking-[0.14em] flex items-center gap-2" style={{ color: 'var(--ink-muted)' }}>
                   <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
-                  <span>01 // TELEMETRY WORKBENCH &bull; {new Date().toISOString().split('T')[0]}</span>
+                  <span>01 // HOME STATUS FEED &bull; {todayKey}</span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-semibold heading-tight mt-1.5" style={{ color: 'var(--ink-primary)' }}>
                   {greeting}, {firstName} &mdash; <span className="font-normal" style={{ color: 'var(--ink-secondary)' }}>{data.profile.semester}</span>
                 </h1>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="flex items-center gap-1 p-1 rounded-lg border"
+                  style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
+                >
+                  {[
+                    { id: 'workbench', label: 'Telemetry Workbench' },
+                    { id: 'executive', label: `Executive Lab (${openExecutiveDecisions})` }
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setTodayHubTab(tab.id)}
+                      className={`px-3 py-1.5 rounded-md text-xs font-mono transition ${
+                        todayHubTab === tab.id ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('pulse')}
+                  className="arch-btn-ghost px-3 py-2 rounded-lg text-xs font-mono inline-flex items-center gap-1.5"
+                >
+                  <span>Pulse Telemetry</span>
+                  <span>&rarr;</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setProfileModal(true)}
@@ -1473,71 +1646,62 @@ const NexoraContext = createContext(null);
               </div>
             </div>
 
-            {/* 4-Column Calibrated Telemetry KPI Matrix */}
-            <div className="hairline-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 rounded-xl overflow-hidden">
-              <div className="hairline-cell p-5 relative flex flex-col justify-between">
-                <Crosshair className="absolute top-2.5 right-2.5" />
-                <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                    ATTENDANCE AGGREGATE
-                  </div>
-                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
-                    {telemetry.totalClasses > 0 ? `${telemetry.avgAttendance}%` : '--%'}
-                  </div>
-                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                    {telemetry.totalAttended} / {telemetry.totalClasses} sessions logged
-                  </div>
-                </div>
-                <SegmentedTelemetryBar pct={telemetry.totalClasses > 0 ? telemetry.avgAttendance : 0} segments={12} />
-              </div>
+            {todayHubTab === 'executive' ? (
+              <ExecutiveLabPanel />
+            ) : (
+              <>
 
-              <div className="hairline-cell p-5 relative flex flex-col justify-between">
-                <Crosshair className="absolute top-2.5 right-2.5" />
-                <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                    NET LIQUID CAPITAL
-                  </div>
-                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
-                    ₹{telemetry.netBalance.toLocaleString('en-IN')}
-                  </div>
-                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                    Saved in Pots: ₹{telemetry.totalSaved.toLocaleString('en-IN')}
-                  </div>
-                </div>
-                <SegmentedTelemetryBar pct={capitalRatioPct} segments={12} />
-              </div>
+            {/* 1-Tap 3-State Status Selector ("Sharp" | "Steady" | "Drained") */}
+            <FluxStatusBar source="home" />
 
-              <div className="hairline-cell p-5 relative flex flex-col justify-between">
-                <Crosshair className="absolute top-2.5 right-2.5" />
-                <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                    ACTIVE MISSIONS
-                  </div>
-                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
-                    {telemetry.pendingMissions}
-                  </div>
-                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                    {telemetry.completedMissions} completed total
-                  </div>
+            {/* Live Home Stream Milestone Feed (FluxEventBus Auto-Sync) */}
+            <div className="arch-panel rounded-xl p-4 space-y-3" data-testid="home-stream-feed">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--status-ok)' }} />
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
+                    LIVE HOME STREAM // MILESTONE FEED
+                  </span>
                 </div>
-                <SegmentedTelemetryBar pct={missionCompletionPct} segments={12} />
+                <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                  {homeStream.length} {homeStream.length === 1 ? 'MILESTONE' : 'MILESTONES'}
+                </span>
               </div>
-
-              <div className="hairline-cell p-5 relative flex flex-col justify-between">
-                <Crosshair className="absolute top-2.5 right-2.5" />
-                <div>
-                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                    DEEP WORK LOGGED
-                  </div>
-                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
-                    {totalFocusMins}m
-                  </div>
-                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                    LVL {telemetry.level} &bull; {data.profile.xp || 0} / {telemetry.nextThreshold} XP
-                  </div>
+              {homeStream.length === 0 ? (
+                <div className="rounded-lg border border-dashed px-3.5 py-2.5 font-mono text-[11px]" style={{ borderColor: 'var(--border-hairline)', color: 'var(--ink-muted)' }}>
+                  Complete a Focus / Blockit timer session to post an automatic milestone card here.
                 </div>
-                <SegmentedTelemetryBar pct={telemetry.xpProgress} segments={12} />
-              </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
+                  {homeStream.map((card) => (
+                    <div
+                      key={card.id}
+                      className="rounded-lg border p-3 space-y-1.5"
+                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold truncate" style={{ color: 'var(--ink-primary)' }}>
+                          {card.title}
+                        </span>
+                        {card.streak !== undefined && (
+                          <span className="font-mono text-[10px] px-1.5 py-0.2 rounded border shrink-0 tabular-nums" style={{ color: 'var(--status-ok)', borderColor: 'var(--border-hairline)' }}>
+                            {card.streak}d
+                          </span>
+                        )}
+                      </div>
+                      {card.subtitle && (
+                        <div className="text-[11px] truncate" style={{ color: 'var(--ink-secondary)' }}>
+                          {card.subtitle}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between font-mono text-[10px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                        <span>{card.timestamp ? new Date(card.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : card.date}</span>
+                        {card.quotaProgress !== undefined && <span>QUOTA {card.quotaProgress}%</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Row 2: Top 3 Priorities / Submissions Slide (2-Slide Hub Switcher) + Habit Dot-Matrix Streak + Countdown Readout */}
@@ -1707,75 +1871,112 @@ const NexoraContext = createContext(null);
                 )}
               </div>
 
-              <div className="lg:col-span-4 arch-panel rounded-xl p-5 flex flex-col justify-between space-y-3">
+              <div className="lg:col-span-4 arch-panel rounded-xl p-5 flex flex-col justify-between space-y-3 relative">
                 <Crosshair className="absolute top-2.5 right-2.5" />
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                    STREAK // PER HABIT
-                  </span>
-                  <span
-                    className="font-mono text-[11px] tabular-nums px-2 py-0.5 rounded border"
-                    style={{
-                      color: 'var(--ink-primary)',
-                      backgroundColor: 'var(--bg-elevated)',
-                      borderColor: 'var(--border-elevated)'
-                    }}
-                  >
-                    {overallStreak} DAY{overallStreak === 1 ? '' : 'S'} OVERALL
-                  </span>
-                </div>
-                {habitStats.length === 0 ? (
-                  <div className="rounded-lg border p-3.5 space-y-3 arch-dot-matrix" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-[10px] uppercase tracking-[0.12em]" style={{ color: 'var(--ink-muted)' }}>
-                        28-DAY CONSISTENCY MATRIX
-                      </span>
-                      <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--ink-dim)' }}>
-                        0 / 28 NODES
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-7 gap-1.5" aria-hidden="true">
-                      {Array.from({ length: 21 }).map((_, idx) => (
-                        <div
-                          key={idx}
-                          className="h-2.5 rounded-[2px] border"
-                          style={{
-                            backgroundColor: idx === 20 ? 'var(--accent-subtle)' : 'var(--bg-elevated)',
-                            borderColor: idx === 20 ? 'var(--accent-border)' : 'var(--border-hairline)'
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <p className="text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                        No habits tracked yet.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('habits')}
-                        className="arch-btn-ghost px-2.5 py-1 rounded text-[11px] font-medium"
-                      >
-                        Open Habit Matrix &rarr;
-                      </button>
-                    </div>
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
+                      DAILY HABIT PROTOCOLS
+                    </span>
+                    <span
+                      className="font-mono text-[10px] tabular-nums px-2 py-0.5 rounded border"
+                      style={{
+                        color: 'var(--ink-primary)',
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderColor: 'var(--border-elevated)'
+                      }}
+                    >
+                      {overallStreak}D STREAK
+                    </span>
                   </div>
-                ) : (
-                  <div className="max-h-40 overflow-y-auto divide-y pr-1">
-                    {habitStats.map((h) => (
-                      <div key={h.id} className="py-2 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: h.doneToday ? 'var(--accent)' : 'var(--ink-dim)' }} />
-                          <span className="text-xs font-medium truncate">{h.name}</span>
+
+                  <div className="space-y-2.5">
+                      {Object.values(busHabits).length > 0 && (
+                        <div className="space-y-1" data-testid="flux-synced-habits">
+                          {Object.values(busHabits).map((bh) => {
+                            const syncedToday = Boolean(bh.logs && bh.logs[todayKey]);
+                            return (
+                              <div
+                                key={bh.id}
+                                className="px-2.5 py-1.5 rounded-md border flex items-center justify-between gap-2 text-xs"
+                                style={{
+                                  backgroundColor: 'var(--bg-canvas)',
+                                  borderColor: syncedToday ? 'var(--status-ok)' : 'var(--border-hairline)'
+                                }}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: syncedToday ? 'var(--status-ok)' : 'var(--ink-dim)' }}
+                                  />
+                                  <span className="truncate font-medium">{bh.name}</span>
+                                </div>
+                                <span className="font-mono text-[10px] shrink-0 tabular-nums" style={{ color: syncedToday ? 'var(--status-ok)' : 'var(--ink-muted)' }}>
+                                  {syncedToday ? `AUTO-SYNCED (${bh.countToday || 1}x)` : 'PENDING'}
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
-                        <span className="font-mono text-xs tabular-nums shrink-0">
-                          {h.streak} DAY{h.streak === 1 ? '' : 'S'}
-                          <span style={{ color: 'var(--ink-muted)' }}> / {h.total} total</span>
-                        </span>
-                      </div>
-                    ))}
+                      )}
+                      {habitStats.length === 0 ? (
+                        <div className="rounded-lg border p-3 text-xs font-mono" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--ink-secondary)' }}>
+                          No habit protocols yet. Add one below to start tracking daily streaks.
+                        </div>
+                      ) : (
+                        <div className="max-h-36 overflow-y-auto divide-y pr-1">
+                          {habitStats.map((h) => (
+                            <div key={h.id} className="py-1.5 flex items-center justify-between gap-2">
+                              <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
+                                <input
+                                  type="checkbox"
+                                  checked={h.doneToday}
+                                  onChange={() => toggleTodayHabit(h.id)}
+                                  className="w-3.5 h-3.5 rounded cursor-pointer shrink-0"
+                                />
+                                <span className={`text-xs font-medium truncate ${h.doneToday ? 'line-through opacity-60' : ''}`}>
+                                  {h.name}
+                                </span>
+                              </label>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                                  {h.streak}d / {h.total}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteHabitProtocol(h.id)}
+                                  className="arch-btn-ghost p-0.5 rounded"
+                                  title="Delete habit"
+                                >
+                                  <Icon name="trash" size={11} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <form onSubmit={addHabitProtocol} className="flex gap-1.5 pt-1">
+                        <input
+                          value={newHabitName}
+                          onChange={(e) => setNewHabitName(e.target.value)}
+                          placeholder="Add habit protocol..."
+                          className="flex-1 arch-input rounded-md px-2.5 py-1 text-xs"
+                        />
+                        <button type="submit" className="arch-btn-primary px-2.5 py-1 rounded-md text-[11px] font-mono">
+                          + Add
+                        </button>
+                        <button
+                          type="button"
+                          onClick={toggleTodayShield}
+                          title="Toggle Rest Day Shield for today"
+                          className={`px-2 py-1 rounded-md text-[11px] font-mono ${shields[todayKey] ? 'arch-btn-primary' : 'arch-btn-ghost'}`}
+                        >
+                          {shields[todayKey] ? 'Shield On' : 'Shield'}
+                        </button>
+                      </form>
+                    </div>
                   </div>
-                )}
-              </div>
+                </div>
 
               <div className="lg:col-span-3 arch-panel rounded-xl p-5 flex flex-col justify-between space-y-3">
                 <Crosshair className="absolute top-2.5 right-2.5" />
@@ -1824,8 +2025,6 @@ const NexoraContext = createContext(null);
                     <div className="flex flex-wrap gap-1 p-1 rounded-lg border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
                       {[
                         { id: 'mission', label: 'Mission' },
-                        { id: 'expense', label: 'Expense (₹)' },
-                        { id: 'income', label: 'Income (₹)' },
                         { id: 'subject', label: 'Course' }
                       ].map((t) => (
                         <button
@@ -1848,24 +2047,20 @@ const NexoraContext = createContext(null);
                       value={quickTitle}
                       onChange={(e) => setQuickTitle(e.target.value)}
                       placeholder={
-                        quickType === 'mission'
-                          ? 'Mission title (e.g., Complete OS Kernel Lab)...'
-                          : quickType === 'subject'
+                        quickType === 'subject'
                           ? 'Course name (e.g., Operating Systems)...'
-                          : 'Transaction description...'
+                          : 'Mission title (e.g., Complete OS Kernel Lab)...'
                       }
                       className="sm:col-span-6 arch-input rounded-lg px-3 py-2 text-xs font-sans"
                     />
                     <input
-                      type={quickType === 'expense' || quickType === 'income' ? 'number' : 'text'}
+                      type="text"
                       value={quickMeta}
                       onChange={(e) => setQuickMeta(e.target.value)}
                       placeholder={
-                        quickType === 'mission'
-                          ? 'YYYY-MM-DD (optional)'
-                          : quickType === 'subject'
+                        quickType === 'subject'
                           ? 'Code (e.g. CS302)'
-                          : 'Amount in ₹'
+                          : 'Due YYYY-MM-DD (optional)'
                       }
                       className="sm:col-span-3 arch-input rounded-lg px-3 py-2 text-xs font-mono tabular-nums"
                     />
@@ -1881,28 +2076,35 @@ const NexoraContext = createContext(null);
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
                     <div>
                       <label htmlFor="flux-quick-scratchpad" className="font-mono text-[10px] uppercase tracking-wider block mb-1" style={{ color: 'var(--ink-muted)' }}>
-                        QUICK SCRATCHPAD (TEXTAREA)
+                        QUICK SCRATCHPAD
                       </label>
                       <textarea
                         id="flux-quick-scratchpad"
                         aria-label="Quick Scratchpad"
                         rows={2}
-                        placeholder="Scratchpad note (press Ctrl+Space to dictate)..."
-                        defaultValue=""
+                        placeholder={isMobileVoiceDisabled ? 'Quick scratchpad note...' : 'Scratchpad note (press Ctrl+Space to dictate)...'}
+                        value={quickScratchpad}
+                        onChange={(e) => setQuickScratchpad(e.target.value)}
                         className="w-full arch-input rounded-lg px-3 py-1.5 text-xs font-sans resize-none"
                       />
                     </div>
                     <div>
                       <span className="font-mono text-[10px] uppercase tracking-wider block mb-1" style={{ color: 'var(--ink-muted)' }}>
-                        LIVE NOTE PAD (CONTENTEDITABLE)
+                        LIVE NOTE PAD
                       </span>
                       <div
+                        ref={liveNoteRef}
                         id="flux-contenteditable-note"
                         role="textbox"
                         aria-label="Live Note Pad"
                         contentEditable={true}
                         suppressContentEditableWarning={true}
-                        data-placeholder="Click & press Ctrl+Space to dictate..."
+                        onInput={(e) => {
+                          try {
+                            localStorage.setItem('FLUX_LIVE_NOTEPAD_V1', e.currentTarget.textContent || '');
+                          } catch {}
+                        }}
+                        data-placeholder={isMobileVoiceDisabled ? 'Type a persistent quick note...' : 'Click & press Ctrl+Space to dictate...'}
                         className="w-full min-h-[50px] arch-input rounded-lg px-3 py-1.5 text-xs font-sans focus:outline-none"
                       />
                     </div>
@@ -1998,11 +2200,6 @@ const NexoraContext = createContext(null);
                             <span className="text-xs font-medium">{t.title}</span>
                           </label>
                           <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                            {Number(t.bounty) > 0 && (
-                              <span className="px-1.5 py-0.5 rounded border" style={{ color: 'var(--ink-primary)', backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-elevated)' }}>
-                                +₹{t.bounty}
-                              </span>
-                            )}
                             <span>{t.priority}</span>
                             <span>&bull;</span>
                             <span>{t.dueDate}</span>
@@ -2015,145 +2212,55 @@ const NexoraContext = createContext(null);
               </div>
 
               <div className="lg:col-span-5 arch-panel rounded-xl p-5 flex flex-col justify-between space-y-4">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
                     <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                      04 // DEEP WORK FOCUS ENGINE
+                      04 // FOCUS &amp; BLOCKIT LOCK
                     </span>
-                    <div className="flex gap-1 p-1 rounded-lg border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
-                      {[15, 25, 50, 90].map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => {
-                            setTimerRunning(false);
-                            setFocusMinutes(m);
-                            setSecondsLeft(m * 60);
-                          }}
-                          className={`px-2 py-0.5 rounded font-mono text-[11px] tabular-nums ${
-                            focusMinutes === m ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
-                          }`}
-                        >
-                          {m}m
-                        </button>
-                      ))}
-                    </div>
+                    <span
+                      className="font-mono text-[10px] px-2 py-0.5 rounded-full border"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderColor: timerRunning ? 'var(--accent-border)' : 'var(--border-elevated)',
+                        color: timerRunning ? 'var(--ink-primary)' : 'var(--ink-muted)'
+                      }}
+                    >
+                      {timerRunning ? 'ACTIVE SESSION' : 'STANDBY'}
+                    </span>
                   </div>
 
-                  <input
-                    value={focusLabel}
-                    onChange={(e) => setFocusLabel(e.target.value)}
-                    placeholder="Session objective (e.g., DSA Graph Algorithms)..."
-                    className="w-full arch-input rounded-lg px-3 py-2 text-xs font-sans mb-4"
-                  />
-
-                  <div className="p-4 border rounded-xl arch-dot-matrix flex items-center justify-between gap-4" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
-                    <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
-                      <svg className="w-full h-full -rotate-90" viewBox="0 0 128 128" aria-hidden="true">
-                        <circle
-                          cx="64"
-                          cy="64"
-                          r={ringRadius}
-                          fill="none"
-                          stroke="var(--border-elevated)"
-                          strokeWidth="6"
-                          strokeDasharray="4 4"
-                        />
-                        <circle
-                          cx="64"
-                          cy="64"
-                          r={ringRadius}
-                          fill="none"
-                          stroke="var(--accent)"
-                          strokeWidth="6"
-                          strokeLinecap="round"
-                          strokeDasharray={ringCircumference}
-                          strokeDashoffset={ringDashOffset}
-                          style={{
-                            transition: 'stroke-dashoffset 300ms cubic-bezier(0.22, 1, 0.36, 1)'
-                          }}
-                        />
-                      </svg>
-                      <div className="absolute inset-0 flex flex-col items-center justify-center">
-                        <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--ink-primary)' }}>
-                          {focusElapsedPct}%
-                        </span>
-                        <span className="font-mono text-[9px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                          CYCLE
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex-1 min-w-0 text-right pr-1">
-                      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border mb-1.5" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: timerRunning ? 'var(--accent-border)' : 'var(--border-elevated)' }}>
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${timerRunning ? 'animate-pulse' : ''}`}
-                          style={{ backgroundColor: timerRunning ? 'var(--accent)' : 'var(--ink-muted)' }}
-                        />
-                        <span className="font-mono text-[9px] uppercase tracking-[0.14em]" style={{ color: timerRunning ? 'var(--ink-primary)' : 'var(--ink-muted)' }}>
-                          {timerRunning ? 'RECORDING ACTIVE' : 'STANDBY // READY'}
-                        </span>
-                      </div>
-                      <div className="font-mono text-4xl sm:text-5xl font-semibold tracking-tight tabular-nums" style={{ color: 'var(--ink-primary)' }}>
+                  <div
+                    className="p-4 border rounded-xl arch-dot-matrix flex items-center justify-between gap-4"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
+                  >
+                    <div>
+                      <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums" style={{ color: 'var(--ink-primary)' }}>
                         {mm}:{ss}
                       </div>
                       <div className="font-mono text-[10px] uppercase tracking-[0.12em] mt-1 truncate" style={{ color: 'var(--ink-secondary)' }}>
                         {focusLabel.trim() || `${focusMinutes}M DEEP WORK PROTOCOL`}
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('focus')}
+                      className="arch-btn-primary px-3.5 py-2 rounded-lg text-xs font-semibold shrink-0"
+                    >
+                      Open Focus &amp; Blockit &rarr;
+                    </button>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTactileClick(data.profile.soundEnabled, 740, 12);
-                      setTimerRunning((r) => !r);
-                    }}
-                    className="arch-btn-primary py-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Icon name={timerRunning ? 'pause' : 'play'} size={14} />
-                    <span>{timerRunning ? 'Pause Block' : 'Start Block'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTimerRunning(false);
-                      setSecondsLeft(focusMinutes * 60);
-                    }}
-                    className="arch-btn-ghost py-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Icon name="reset" size={14} />
-                    <span>Reset</span>
-                  </button>
                 </div>
               </div>
             </div>
-
-            {/* Row 4: Task Completion Trends & Daily Productivity Patterns (Recharts) */}
-            <TaskCompletionTrends
-              tasks={data.tasks}
-              dayflowTasks={dfState.tasks || []}
-              dayflowSubmissions={dfState.submissions || []}
-              focusSessions={data.focusSessions || []}
-              referenceDate={todayKey}
-              onAddTask={() => {
-                setQuickType('mission');
-                const input = document.getElementById('flux-quick-capture-input');
-                if (input) {
-                  input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  input.focus();
-                }
-              }}
-            />
+              </>
+            )}
           </div>
         );
       };
 
-      // VIEW 2: ACADEMY (B.Tech Courses, Attendance Steppers, Syllabus Tracker)
+      // VIEW 2: ACADEMY & STUDY VAULT (B.Tech Courses, Attendance Steppers, 1-3-7 Spaced Repetition & Problem Vault)
       const AcademyView = () => {
-        const { awardXP, data, focusLabel, focusMinutes, mediaMap, notify, secondsLeft, setActiveTab, setConfirmResetModal, setData, setFocusLabel, setFocusMinutes, setMediaMap, setProfileModal, setSecondsLeft, setTimerRunning, telemetry, timerRunning } = useContext(NexoraContext);
+        const { academySubTab, setAcademySubTab, data, notify, setActiveTab, setData } = useContext(NexoraContext);
         const [code, setCode] = useState('');
         const [name, setName] = useState('');
         const [targetPct, setTargetPct] = useState('75');
@@ -2170,7 +2277,7 @@ const NexoraContext = createContext(null);
             attended: 0,
             total: 0,
             targetPct: Math.min(100, Math.max(1, Number(targetPct) || 75)),
-            examDate: examDate || new Date().toISOString().split('T')[0],
+            examDate: examDate || getTodayKey(),
             topics: []
           };
           setData((prev) => ({ ...prev, subjects: [...prev.subjects, ns] }));
@@ -2212,12 +2319,41 @@ const NexoraContext = createContext(null);
         return (
           <div className="space-y-6">
             <ExecutionHubSubNav current="academy" onSelect={setActiveTab} />
-            <div>
-              <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                02 // B.TECH ACADEMIC TELEMETRY
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
+                  02 // B.TECH ACADEMIC TELEMETRY &amp; STUDY VAULT
+                </div>
+                <h1 className="text-2xl font-semibold heading-tight mt-1">
+                  {academySubTab === 'vault' ? 'Study Vault & 1-3-7 Revision Matrix' : 'Course & Attendance Matrix'}
+                </h1>
               </div>
-              <h1 className="text-2xl font-semibold heading-tight mt-1">Course & Attendance Matrix</h1>
+              <div
+                className="flex flex-wrap items-center gap-1.5 p-1 rounded-lg border"
+                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
+              >
+                {[
+                  { id: 'matrix', label: `Course Matrix (${data.subjects.length})` },
+                  { id: 'vault', label: `Study Vault (${(data.revisionTopics || []).length})` }
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAcademySubTab(tab.id)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-mono transition ${
+                      academySubTab === tab.id ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {academySubTab === 'vault' ? (
+              <StudyVaultPanel />
+            ) : (
+              <>
 
             <form onSubmit={addSubject} className="arch-panel rounded-xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
               <input
@@ -2372,554 +2508,19 @@ const NexoraContext = createContext(null);
                 })}
               </div>
             )}
+              </>
+            )}
           </div>
         );
       };
 
-      // VIEW 3: WALLET (College Student Money Tracker, 2-Tap Spend, 7D Chart & Goals)
-      const BankView = () => {
-        const { awardXP, data, focusLabel, focusMinutes, mediaMap, notify, secondsLeft, setActiveTab, setConfirmResetModal, setData, setFocusLabel, setFocusMinutes, setMediaMap, setProfileModal, setSecondsLeft, setTimerRunning, telemetry, timerRunning } = useContext(NexoraContext);
-        const [amount, setAmount] = useState('');
-        const [note, setNote] = useState('');
-        const [mode, setMode] = useState('debit');
-        const [editingBudget, setEditingBudget] = useState(false);
-        const [budgetInput, setBudgetInput] = useState(data.profile.monthlyBudget || 6000);
-
-        const [potName, setPotName] = useState('');
-        const [potTarget, setPotTarget] = useState('');
-        const [depositInputs, setDepositInputs] = useState({});
-
-        const today = new Date();
-        const todayStr = today.toISOString().split('T')[0];
-        const currentMonthPrefix = todayStr.slice(0, 7);
-
-        const monthlyBudget = Number(data.profile.monthlyBudget) || 6000;
-        const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-        const daysLeftInMonth = Math.max(1, daysInMonth - today.getDate() + 1);
-
-        const monthTransactions = data.transactions.filter((t) => (t.date || '').startsWith(currentMonthPrefix));
-        const spentThisMonth = monthTransactions
-          .filter((t) => t.type === 'debit')
-          .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-
-        const budgetLeft = Math.max(0, monthlyBudget - spentThisMonth);
-        const safeToSpendToday = Math.round(budgetLeft / daysLeftInMonth);
-
-        const daysPassedThisMonth = Math.max(1, today.getDate());
-        const avgDailySpend = spentThisMonth > 0 ? spentThisMonth / daysPassedThisMonth : 0;
-        const moneyLeftPool = telemetry.netBalance > 0 ? telemetry.netBalance : budgetLeft;
-        const daysCanSurvive = avgDailySpend > 0 ? Math.floor(moneyLeftPool / avgDailySpend) : '∞';
-
-        const sevenDaysAgo = new Date(today);
-        sevenDaysAgo.setDate(today.getDate() - 6);
-        const sevenDaysAgoStr = sevenDaysAgo.toISOString().split('T')[0];
-
-        const wastedThisWeek = data.transactions
-          .filter((t) => t.type === 'debit' && t.tag === 'waste' && (t.date || '') >= sevenDaysAgoStr)
-          .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-
-        const last7Days = useMemo(() => {
-          const days = [];
-          for (let i = 6; i >= 0; i--) {
-            const d = new Date();
-            d.setDate(d.getDate() - i);
-            const key = d.toISOString().split('T')[0];
-            const label = d.toLocaleDateString('en-IN', { weekday: 'short' });
-            const total = data.transactions
-              .filter((t) => t.type === 'debit' && t.date === key)
-              .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
-            days.push({ key, label, total });
-          }
-          const max = Math.max(100, ...days.map((d) => d.total));
-          return days.map((d) => ({ ...d, pct: Math.round((d.total / max) * 100) }));
-        }, [data.transactions]);
-
-        const handleCategoryTap = (categoryLabel) => {
-          const num = Math.abs(Number(amount) || 0);
-          if (num <= 0) {
-            notify('Enter an amount in ₹ first!', 'err');
-            return;
-          }
-          playTactileClick(data.profile.soundEnabled, 880, 14);
-          const ntx = {
-            id: 'tx-' + Date.now(),
-            title: note.trim() || categoryLabel,
-            amount: num,
-            type: mode,
-            category: categoryLabel,
-            tag: mode === 'debit' ? 'worth' : null,
-            date: todayStr
-          };
-          setData((prev) => ({ ...prev, transactions: [ntx, ...prev.transactions] }));
-          setAmount('');
-          setNote('');
-          notify(mode === 'debit' ? `Spent ₹${num} on ${categoryLabel}` : `Added +₹${num} to Wallet`);
-        };
-
-        const toggleWorthOrWaste = (txId) => {
-          playTactileClick(data.profile.soundEnabled, 660, 12);
-          setData((prev) => ({
-            ...prev,
-            transactions: prev.transactions.map((t) =>
-              t.id === txId ? { ...t, tag: t.tag === 'waste' ? 'worth' : 'waste' } : t
-            )
-          }));
-        };
-
-        const saveMonthlyBudget = (e) => {
-          e.preventDefault();
-          const val = Math.max(500, Number(budgetInput) || 6000);
-          setData((prev) => ({
-            ...prev,
-            profile: { ...prev.profile, monthlyBudget: val }
-          }));
-          setEditingBudget(false);
-          notify(`Monthly budget set to ₹${val.toLocaleString('en-IN')}`);
-        };
-
-        const addPot = (e, presetName, presetTarget) => {
-          if (e) e.preventDefault();
-          const finalName = presetName || potName.trim();
-          const finalTarget = Number(presetTarget || potTarget) || 0;
-          if (!finalName || finalTarget <= 0) return;
-          const np = {
-            id: 'pot-' + Date.now(),
-            name: finalName,
-            target: finalTarget,
-            saved: 0
-          };
-          setData((prev) => ({ ...prev, savingsPots: [...prev.savingsPots, np] }));
-          setPotName('');
-          setPotTarget('');
-          notify(`Goal created: ${finalName}`);
-        };
-
-        const depositToPot = (potId) => {
-          const val = Math.abs(Number(depositInputs[potId]) || 0);
-          if (val <= 0) return;
-          playTactileClick(data.profile.soundEnabled, 920, 14);
-          setData((prev) => ({
-            ...prev,
-            savingsPots: prev.savingsPots.map((p) => (p.id === potId ? { ...p, saved: p.saved + val } : p))
-          }));
-          setDepositInputs((prev) => ({ ...prev, [potId]: '' }));
-          notify(`Saved ₹${val} towards your goal!`);
-        };
-
-        return (
-          <div className="space-y-6">
-            <WalletHubSubNav current="bank" onSelect={setActiveTab} />
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                  03 // CAMPUS WALLET &amp; DAILY SURVIVAL
-                </div>
-                <h1 className="text-2xl font-semibold heading-tight mt-1">My Wallet</h1>
-              </div>
-
-              {editingBudget ? (
-                <form onSubmit={saveMonthlyBudget} className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    value={budgetInput}
-                    onChange={(e) => setBudgetInput(e.target.value)}
-                    placeholder="Monthly Budget ₹"
-                    className="arch-input rounded-md px-2.5 py-1 text-xs font-mono w-32"
-                    autoFocus
-                  />
-                  <button type="submit" className="arch-btn-primary px-3 py-1 rounded-md text-xs font-mono">
-                    Save
-                  </button>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBudgetInput(monthlyBudget);
-                    setEditingBudget(true);
-                  }}
-                  className="arch-btn-ghost px-3 py-1.5 rounded-md text-xs font-mono"
-                >
-                  Monthly Budget: ₹{monthlyBudget.toLocaleString('en-IN')} [Edit]
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="arch-panel rounded-xl p-5 md:col-span-2 flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    SAFE TO SPEND TODAY
-                  </span>
-                  <span className="font-mono text-[11px] px-2 py-0.5 rounded border" style={{ color: 'var(--status-ok)' }}>
-                    {daysLeftInMonth} days left in month
-                  </span>
-                </div>
-                <div className="my-3">
-                  <div className="text-3xl sm:text-4xl font-mono font-bold tabular-nums" style={{ color: 'var(--status-ok)' }}>
-                    Safe to spend today: ₹{safeToSpendToday.toLocaleString('en-IN')}
-                  </div>
-                  <p className="text-xs mt-1.5" style={{ color: 'var(--ink-secondary)' }}>
-                    You have <strong>₹{budgetLeft.toLocaleString('en-IN')}</strong> left from your ₹{monthlyBudget.toLocaleString('en-IN')} monthly budget (Spent ₹{spentThisMonth.toLocaleString('en-IN')} so far).
-                  </p>
-                </div>
-              </div>
-
-              <div className="arch-panel rounded-xl p-5 flex flex-col justify-between">
-                <span className="font-mono text-xs uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                  SURVIVAL RUNWAY
-                </span>
-                <div className="my-2">
-                  <div className="text-3xl font-mono font-bold tabular-nums">
-                    {daysCanSurvive} <span className="text-base font-normal">days</span>
-                  </div>
-                  <div className="text-xs mt-1" style={{ color: 'var(--ink-secondary)' }}>
-                    Days I can survive at my avg spend of ₹{Math.round(avgDailySpend).toLocaleString('en-IN')}/day
-                  </div>
-                </div>
-                <div className="pt-2 border-t flex justify-between text-[11px] font-mono" style={{ color: 'var(--ink-muted)' }}>
-                  <span>Wallet Balance:</span>
-                  <span style={{ color: 'var(--ink-primary)' }}>₹{telemetry.netBalance.toLocaleString('en-IN')}</span>
-                </div>
-              </div>
-            </div>
-
-            <div
-              className="arch-panel rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2"
-              style={{
-                borderColor: wastedThisWeek > 0 ? 'var(--status-warn)' : 'var(--border-hairline)'
-              }}
-            >
-              <div className="text-xs">
-                {wastedThisWeek > 0 ? (
-                  <span>
-                    You wasted <strong className="font-mono" style={{ color: 'var(--status-warn)' }}>₹{wastedThisWeek.toLocaleString('en-IN')}</strong> this week — that's about <strong>{Math.max(1, Math.round(wastedThisWeek / 40))} plates of hostel Maggi!</strong> Keep an eye on impulse buys.
-                  </span>
-                ) : (
-                  <span style={{ color: 'var(--ink-secondary)' }}>
-                    You wasted <strong className="font-mono" style={{ color: 'var(--status-ok)' }}>₹0</strong> this week! Every rupee spent so far is tagged "Worth it".
-                  </span>
-                )}
-              </div>
-              <span className="font-mono text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>
-                TAG EXPENSES BELOW AS WORTH IT / WASTE
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 space-y-5">
-                <div className="arch-panel rounded-xl p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                      QUICK-ADD (1: AMOUNT &rarr; 2: TAP CATEGORY)
-                    </span>
-                    <div className="flex gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setMode('debit')}
-                        className={`px-2.5 py-1 rounded text-[11px] font-mono ${mode === 'debit' ? 'arch-btn-primary' : 'arch-btn-ghost'}`}
-                      >
-                        Spend (-)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMode('credit')}
-                        className={`px-2.5 py-1 rounded text-[11px] font-mono ${mode === 'credit' ? 'arch-btn-primary' : 'arch-btn-ghost'}`}
-                      >
-                        Pocket Money (+)
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                    <input
-                      type="number"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                      placeholder="₹ Amount (e.g. 60)"
-                      className="sm:col-span-5 arch-input rounded-md px-3 py-2.5 text-sm font-mono tabular-nums"
-                    />
-                    <input
-                      type="text"
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                      placeholder="Optional note (e.g. Canteen chai, Auto)..."
-                      className="sm:col-span-7 arch-input rounded-md px-3 py-2.5 text-xs"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono text-[10px] mr-1" style={{ color: 'var(--ink-muted)' }}>QUICK ₹:</span>
-                    {[20, 50, 100, 200, 500].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setAmount(String(preset))}
-                        className="arch-btn-ghost px-2 py-0.5 rounded text-[11px] font-mono"
-                      >
-                        ₹{preset}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div>
-                    <div className="font-mono text-[10px] uppercase mb-2" style={{ color: 'var(--ink-muted)' }}>
-                      {mode === 'debit' ? 'TAP A CATEGORY TO LOG IMMEDIATELY:' : 'TAP TO ADD MONEY TO WALLET:'}
-                    </div>
-                    {mode === 'debit' ? (
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                        {['Food', 'Travel', 'Recharge', 'Fun', 'Books', 'Other'].map((cat) => (
-                          <button
-                            key={cat}
-                            type="button"
-                            onClick={() => handleCategoryTap(cat)}
-                            className="arch-btn-primary py-2 px-2 rounded-lg text-xs font-medium text-center"
-                          >
-                            {cat}
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-3 gap-2">
-                        {['Home Allowance', 'Intern / Gig', 'Cashback / Gift'].map((src) => (
-                          <button
-                            key={src}
-                            type="button"
-                            onClick={() => handleCategoryTap(src)}
-                            className="arch-btn-primary py-2 px-2 rounded-lg text-xs font-medium text-center"
-                          >
-                            + {src}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="arch-panel rounded-xl p-5 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                      RECENT SPENDING (TAP TO TAG WORTH IT / WASTE)
-                    </span>
-                    <span className="font-mono text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                      {data.transactions.length} entries
-                    </span>
-                  </div>
-
-                  {data.transactions.length === 0 ? (
-                    <div className="py-8 text-center border border-dashed rounded-lg">
-                      <p className="text-xs font-mono" style={{ color: 'var(--ink-muted)' }}>
-                        NO EXPENSES YET — TYPE ₹ AMOUNT &amp; TAP A CATEGORY ABOVE!
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="divide-y max-h-80 overflow-y-auto pr-1">
-                      {data.transactions.slice(0, 20).map((tx) => {
-                        const isWaste = tx.tag === 'waste';
-                        return (
-                          <div key={tx.id} className="py-3 flex items-center justify-between gap-3">
-                            <div>
-                              <div className="text-xs font-medium">{tx.title}</div>
-                              <div className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-                                {tx.category} &bull; {tx.date}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              {tx.type === 'debit' && (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleWorthOrWaste(tx.id)}
-                                  className="px-2 py-0.5 rounded border text-[10px] font-mono transition"
-                                  style={{
-                                    borderColor: isWaste ? 'var(--status-err)' : 'var(--status-ok)',
-                                    color: isWaste ? 'var(--status-err)' : 'var(--status-ok)'
-                                  }}
-                                >
-                                  {isWaste ? 'Waste' : 'Worth it'}
-                                </button>
-                              )}
-
-                              <span
-                                className="font-mono text-xs font-semibold tabular-nums"
-                                style={{ color: tx.type === 'credit' ? 'var(--status-ok)' : 'var(--ink-primary)' }}
-                              >
-                                {tx.type === 'credit' ? '+' : '-'}₹{Number(tx.amount).toLocaleString('en-IN')}
-                              </span>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setData((prev) => ({
-                                    ...prev,
-                                    transactions: prev.transactions.filter((x) => x.id !== tx.id)
-                                  }))
-                                }
-                                className="arch-btn-ghost p-1 rounded"
-                                title="Delete"
-                              >
-                                <Icon name="trash" size={12} />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="lg:col-span-5 space-y-5">
-                <div className="arch-panel rounded-xl p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                      LAST 7 DAYS SPENDING
-                    </span>
-                    <span className="font-mono text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                      7D Total: ₹{last7Days.reduce((s, d) => s + d.total, 0).toLocaleString('en-IN')}
-                    </span>
-                  </div>
-
-                  <div className="h-36 flex items-end justify-between gap-2 pt-4 px-2 border-b">
-                    {last7Days.map((d) => (
-                      <div key={d.key} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
-                        <span className="font-mono text-[9px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                          {d.total > 0 ? `₹${d.total}` : ''}
-                        </span>
-                        <div
-                          className="w-full max-w-[28px] rounded-t transition-all duration-300"
-                          style={{
-                            height: `${Math.max(6, d.pct)}%`,
-                            backgroundColor: d.key === todayStr ? 'var(--status-ok)' : 'var(--accent)',
-                            opacity: d.total > 0 ? 0.9 : 0.15
-                          }}
-                        />
-                        <span className="font-mono text-[10px]" style={{ color: d.key === todayStr ? 'var(--ink-primary)' : 'var(--ink-muted)' }}>
-                          {d.label}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="arch-panel rounded-xl p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                      SAVINGS GOALS (LAPTOP, TRIP, GEAR)
-                    </span>
-                    <div className="flex gap-1">
-                      <button
-                        type="button"
-                        onClick={() => addPot(null, 'New Laptop', 65000)}
-                        className="arch-btn-ghost px-2 py-0.5 rounded text-[10px] font-mono"
-                      >
-                        + Laptop
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => addPot(null, 'College Trip', 8000)}
-                        className="arch-btn-ghost px-2 py-0.5 rounded text-[10px] font-mono"
-                      >
-                        + Trip
-                      </button>
-                    </div>
-                  </div>
-
-                  <form onSubmit={(e) => addPot(e)} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                    <input
-                      value={potName}
-                      onChange={(e) => setPotName(e.target.value)}
-                      placeholder="Goal (e.g. Headphones, Goa Trip)"
-                      className="sm:col-span-5 arch-input rounded-md px-3 py-1.5 text-xs"
-                    />
-                    <input
-                      type="number"
-                      value={potTarget}
-                      onChange={(e) => setPotTarget(e.target.value)}
-                      placeholder="Target ₹"
-                      className="sm:col-span-4 arch-input rounded-md px-3 py-1.5 text-xs font-mono tabular-nums"
-                    />
-                    <button type="submit" className="sm:col-span-3 arch-btn-primary rounded-md py-1.5 text-xs font-medium">
-                      + Add Goal
-                    </button>
-                  </form>
-
-                  {data.savingsPots.length === 0 ? (
-                    <div className="p-4 text-center border border-dashed rounded-lg">
-                      <p className="text-xs font-mono" style={{ color: 'var(--ink-muted)' }}>
-                        NO GOALS YET — CLICK "+ LAPTOP" OR "+ TRIP" ABOVE TO START!
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {data.savingsPots.map((p) => {
-                        const pct = p.target > 0 ? Math.min(100, Math.round((p.saved / p.target) * 100)) : 0;
-                        return (
-                          <div key={p.id} className="p-3.5 rounded-lg border space-y-2.5" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                            <div className="flex justify-between items-center">
-                              <span className="text-xs font-semibold">{p.name}</span>
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                                  ₹{p.saved.toLocaleString('en-IN')} / ₹{p.target.toLocaleString('en-IN')} ({pct}%)
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setData((prev) => ({
-                                      ...prev,
-                                      savingsPots: prev.savingsPots.filter((x) => x.id !== p.id)
-                                    }))
-                                  }
-                                  className="arch-btn-ghost p-1 rounded"
-                                >
-                                  <Icon name="trash" size={11} />
-                                </button>
-                              </div>
-                            </div>
-
-                            <div className="w-full h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                              <div
-                                className="h-full transition-all duration-300"
-                                style={{ width: `${pct}%`, backgroundColor: 'var(--status-ok)' }}
-                              />
-                            </div>
-
-                            <div className="flex gap-2 pt-1">
-                              <input
-                                type="number"
-                                value={depositInputs[p.id] || ''}
-                                onChange={(e) => setDepositInputs((prev) => ({ ...prev, [p.id]: e.target.value }))}
-                                placeholder="Add ₹ to goal..."
-                                className="flex-1 arch-input rounded px-2.5 py-1 text-xs font-mono tabular-nums"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => depositToPot(p.id)}
-                                className="arch-btn-primary px-3 py-1 rounded text-xs font-mono"
-                              >
-                                + Save ₹
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      };
-
-      // VIEW 4: MISSION CONTROL (Tasks List, Kanban Board & ₹ Bounties)
+      // VIEW 4: MISSION CONTROL (Tasks List & Kanban Board)
       const MissionsView = () => {
-        const { completeMission, data, focusLabel, focusMinutes, mediaMap, notify, secondsLeft, setActiveTab, setConfirmResetModal, setData, setFocusLabel, setFocusMinutes, setMediaMap, setProfileModal, setSecondsLeft, setTimerRunning, telemetry, timerRunning } = useContext(NexoraContext);
+        const { completeMission, data, notify, setActiveTab, setData } = useContext(NexoraContext);
         const [title, setTitle] = useState('');
         const [category, setCategory] = useState('Engineering');
         const [priority, setPriority] = useState('High');
-        const [dueDate, setDueDate] = useState(new Date().toISOString().split('T')[0]);
-        const [bounty, setBounty] = useState('');
+        const [dueDate, setDueDate] = useState(() => getTodayKey());
         const [viewMode, setViewMode] = useState('list');
 
         const addTask = (e) => {
@@ -2932,16 +2533,15 @@ const NexoraContext = createContext(null);
             priority,
             status: 'Pending',
             dueDate,
-            createdAt: new Date().toISOString().split('T')[0],
+            createdAt: getTodayKey(),
             completedAt: null,
-            bounty: Math.max(0, Number(bounty) || 0),
+            bounty: 0,
             completed: false,
             rewardClaimed: false
           };
           setData((prev) => ({ ...prev, tasks: [nt, ...prev.tasks] }));
           setTitle('');
-          setBounty('');
-          notify(nt.bounty > 0 ? `Mission queued with ₹${nt.bounty} bounty` : 'Mission registered');
+          notify('Mission registered');
         };
 
         const toggleMissionComplete = (t) => {
@@ -2957,9 +2557,9 @@ const NexoraContext = createContext(null);
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                  04 // EXECUTION & DELIVERABLES
+                  04 // EXECUTION &amp; DELIVERABLES
                 </div>
-                <h1 className="text-2xl font-semibold heading-tight mt-1">Mission Control &amp; ₹ Bounties</h1>
+                <h1 className="text-2xl font-semibold heading-tight mt-1">Mission Control</h1>
               </div>
               <div className="flex gap-1.5">
                 <button
@@ -2984,7 +2584,7 @@ const NexoraContext = createContext(null);
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Mission directive..."
-                className="sm:col-span-4 arch-input rounded-md px-3 py-2 text-xs"
+                className="sm:col-span-5 arch-input rounded-md px-3 py-2 text-xs"
               />
               <select value={category} onChange={(e) => setCategory(e.target.value)} className="sm:col-span-2 arch-input rounded-md px-2.5 py-2 text-xs">
                 <option>Engineering</option>
@@ -2998,17 +2598,10 @@ const NexoraContext = createContext(null);
                 <option>Standard</option>
               </select>
               <input
-                type="number"
-                value={bounty}
-                onChange={(e) => setBounty(e.target.value)}
-                placeholder="₹ Bounty (opt)"
-                className="sm:col-span-2 arch-input rounded-md px-2.5 py-2 text-xs font-mono tabular-nums"
-              />
-              <input
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="sm:col-span-1 arch-input rounded-md px-2 py-2 text-xs font-mono tabular-nums"
+                className="sm:col-span-2 arch-input rounded-md px-2.5 py-2 text-xs font-mono tabular-nums"
               />
               <button type="submit" className="sm:col-span-1 arch-btn-primary rounded-md py-2 text-xs font-medium">
                 Add
@@ -3025,7 +2618,7 @@ const NexoraContext = createContext(null);
               <EmptyState
                 code="MISSIONS.QUEUE // 0_DIRECTIVES"
                 title="Mission queue is clear"
-                subtitle="Add academic assignments, engineering sprints, or personal deliverables above. Attach an optional ₹ Bounty to auto-credit your Wallet upon completion."
+                subtitle="Add academic assignments, engineering sprints, or personal deliverables above to queue execution."
               />
             ) : viewMode === 'list' ? (
               <div className="arch-panel rounded-xl divide-y">
@@ -3043,14 +2636,6 @@ const NexoraContext = createContext(null);
                           <span className={`text-xs font-medium ${t.completed ? 'line-through opacity-50' : ''}`}>
                             {t.title}
                           </span>
-                          {Number(t.bounty) > 0 && (
-                            <span
-                              className="px-2 py-0.5 rounded border font-mono text-[10px] tabular-nums"
-                              style={{ color: 'var(--status-ok)', borderColor: 'var(--status-ok)' }}
-                            >
-                              BOUNTY: +₹{Number(t.bounty).toLocaleString('en-IN')}
-                            </span>
-                          )}
                         </div>
                         <div className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--ink-muted)' }}>
                           {t.category} &bull; Priority: {t.priority} &bull; Due: {t.dueDate}
@@ -3079,11 +2664,6 @@ const NexoraContext = createContext(null);
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-medium">{t.title}</span>
-                            {Number(t.bounty) > 0 && (
-                              <span className="font-mono text-[10px]" style={{ color: 'var(--status-ok)' }}>
-                                +₹{t.bounty}
-                              </span>
-                            )}
                           </div>
                           <div className="text-[10px] font-mono tabular-nums" style={{ color: 'var(--ink-muted)' }}>
                             {t.category} &bull; {t.dueDate}
@@ -3491,6 +3071,46 @@ const NexoraContext = createContext(null);
         const [pendingFiles, setPendingFiles] = useState([]);
         const [isDraggingOver, setIsDraggingOver] = useState(false);
         const [openPreviews, setOpenPreviews] = useState({});
+        const [decTitle, setDecTitle] = useState('');
+        const [decProsText, setDecProsText] = useState('');
+        const [decConsText, setDecConsText] = useState('');
+
+        const addProsConsDecision = (e) => {
+          e.preventDefault();
+          if (!decTitle.trim()) return;
+          const pros = decProsText.split(',').map((s) => s.trim()).filter(Boolean);
+          const cons = decConsText.split(',').map((s) => s.trim()).filter(Boolean);
+          const item = {
+            id: 'dec-' + Date.now(),
+            title: decTitle.trim(),
+            pros,
+            cons,
+            resolved: false,
+            date: new Date().toISOString().split('T')[0]
+          };
+          setData((prev) => ({ ...prev, decisions: [item, ...(prev.decisions || [])] }));
+          setDecTitle('');
+          setDecProsText('');
+          setDecConsText('');
+          notify('Saved Pros/Cons decision card');
+        };
+
+        const toggleDecisionResolved = (id) => {
+          setData((prev) => ({
+            ...prev,
+            decisions: (prev.decisions || []).map((d) =>
+              d.id === id ? { ...d, resolved: !d.resolved } : d
+            )
+          }));
+          awardXP(10, 'Resolved decision tradeoff');
+        };
+
+        const deleteDecisionCard = (id) => {
+          setData((prev) => ({
+            ...prev,
+            decisions: (prev.decisions || []).filter((d) => d.id !== id)
+          }));
+        };
 
         const sketchRef = useRef(null);
         const isDrawingRef = useRef(false);
@@ -4269,487 +3889,100 @@ const NexoraContext = createContext(null);
                 })}
               </div>
             )}
-          </div>
-        );
-      };
 
-      // VIEW 7: STYLE LAB (Digital Wardrobe + IndexedDB Image Upload + Milestone Locks)
-      const StyleLabView = () => {
-        const { awardXP, data, focusLabel, focusMinutes, mediaMap, notify, secondsLeft, setActiveTab, setConfirmResetModal, setData, setFocusLabel, setFocusMinutes, setMediaMap, setProfileModal, setSecondsLeft, setTimerRunning, telemetry, timerRunning } = useContext(NexoraContext);
-        const [wName, setWName] = useState('');
-        const [wCat, setWCat] = useState('Tops / Shirts');
-        const [wOccasion, setWOccasion] = useState('Campus');
-        const [wPrice, setWPrice] = useState('');
-        const [reqLevel, setReqLevel] = useState('');
-        const [reqBalance, setReqBalance] = useState('');
-        const [selectedForOutfit, setSelectedForOutfit] = useState([]);
-        const [outfitName, setOutfitName] = useState('');
-
-        const handleAddItem = async (e) => {
-          e.preventDefault();
-          if (!wName.trim()) return;
-          const fileInput = e.target.elements.clothImg;
-          const file = fileInput?.files?.[0];
-          const id = 'w-' + Date.now();
-          let hasImage = false;
-
-          if (file) {
-            let imageData;
-            try {
-              imageData = await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(reader.result);
-                reader.onerror = () => reject(new Error('Image file could not be read'));
-                reader.readAsDataURL(file);
-              });
-            } catch (error) {
-              notify('Could not read the garment image. Item was not added.', 'err');
-              return;
-            }
-            const mediaSaved = await saveMediaToIDB(`wardrobe-${id}`, imageData);
-            if (!mediaSaved) {
-              notify('Could not save the garment image. Item was not added.', 'err');
-              return;
-            }
-            setMediaMap((prev) => ({ ...prev, [`wardrobe-${id}`]: imageData }));
-            hasImage = true;
-          }
-
-          const nw = {
-            id,
-            name: wName.trim(),
-            category: wCat,
-            occasion: wOccasion,
-            price: Number(wPrice) || 0,
-            reqLevel: Math.max(1, Number(reqLevel) || 1),
-            reqBalance: Math.max(0, Number(reqBalance) || 0),
-            hasImage
-          };
-          setData((prev) => ({ ...prev, wardrobe: [nw, ...prev.wardrobe] }));
-          setWName('');
-          setWPrice('');
-          setReqLevel('');
-          setReqBalance('');
-          if (fileInput) fileInput.value = '';
-          notify('Garment cataloged in Style Lab');
-        };
-
-        const saveOutfit = () => {
-          if (!outfitName.trim() || selectedForOutfit.length === 0) return;
-          const no = {
-            id: 'out-' + Date.now(),
-            name: outfitName.trim(),
-            itemIds: selectedForOutfit
-          };
-          setData((prev) => ({ ...prev, outfits: [no, ...prev.outfits] }));
-          setOutfitName('');
-          setSelectedForOutfit([]);
-          notify('Outfit saved to Lookbook');
-        };
-
-        return (
-          <div className="space-y-6">
-            <div>
-              <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                07 // APPAREL ARCHIVE, MILESTONE LOCKS &amp; LOOKBOOK
+            {/* Lightweight Decision Matrix (Pros / Cons Card) */}
+            <div className="arch-panel rounded-xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
+                    DECISION MATRIX // PROS &amp; CONS
+                  </span>
+                  <h2 className="text-base font-semibold heading-tight mt-0.5">Quick Tradeoff Evaluator</h2>
+                </div>
+                <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
+                  {(data.decisions || []).filter((d) => !d.resolved).length} OPEN
+                </span>
               </div>
-              <h1 className="text-2xl font-semibold heading-tight mt-1">Style Lab Wardrobe</h1>
-            </div>
 
-            <form onSubmit={handleAddItem} className="arch-panel p-4 rounded-xl grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-              <input value={wName} onChange={(e) => setWName(e.target.value)} placeholder="Garment Name (e.g. Heavyweight Overshirt)" className="md:col-span-3 arch-input rounded-md px-3 py-2 text-xs" />
-              <select value={wCat} onChange={(e) => setWCat(e.target.value)} className="md:col-span-2 arch-input rounded-md px-2.5 py-2 text-xs">
-                {['Tops / Shirts', 'T-Shirts', 'Trousers / Denim', 'Outerwear', 'Footwear', 'Watches & Carry'].map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-              <select value={wOccasion} onChange={(e) => setWOccasion(e.target.value)} className="md:col-span-1 arch-input rounded-md px-2 py-2 text-xs">
-                {['Campus', 'Formal / Pitch', 'Travel', 'Athletic'].map((o) => (
-                  <option key={o}>{o}</option>
-                ))}
-              </select>
-              <input type="number" value={wPrice} onChange={(e) => setWPrice(e.target.value)} placeholder="Cost ₹" className="md:col-span-1 arch-input rounded-md px-2.5 py-2 text-xs font-mono tabular-nums" />
-              <input type="number" value={reqLevel} onChange={(e) => setReqLevel(e.target.value)} placeholder="Req LVL" className="md:col-span-1 arch-input rounded-md px-2 py-2 text-xs font-mono tabular-nums" title="Minimum Operator Level to unlock" />
-              <input type="number" value={reqBalance} onChange={(e) => setReqBalance(e.target.value)} placeholder="Req Wallet ₹" className="md:col-span-2 arch-input rounded-md px-2.5 py-2 text-xs font-mono tabular-nums" title="Minimum Wallet Balance required to unlock" />
-              <input type="file" name="clothImg" accept="image/*" className="md:col-span-1 text-[10px] font-mono" />
-              <button type="submit" className="md:col-span-1 arch-btn-primary rounded-md py-2 text-xs font-medium">
-                Add
-              </button>
-            </form>
-
-            <div className="arch-panel p-4 rounded-xl flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs font-mono" style={{ color: 'var(--ink-secondary)' }}>
-                LOOKBOOK BUILDER: Select unlocked garments below ({selectedForOutfit.length} selected)
-              </div>
-              <div className="flex gap-2">
+              <form onSubmit={addProsConsDecision} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <input
-                  value={outfitName}
-                  onChange={(e) => setOutfitName(e.target.value)}
-                  placeholder="Combination Title..."
-                  className="arch-input rounded-md px-3 py-1.5 text-xs"
+                  value={decTitle}
+                  onChange={(e) => setDecTitle(e.target.value)}
+                  placeholder="Decision or tradeoff (e.g., Migrate state to IndexedDB)..."
+                  className="sm:col-span-4 arch-input rounded-md px-3 py-1.5 text-xs"
                 />
-                <button type="button" onClick={saveOutfit} className="arch-btn-primary px-3.5 py-1.5 rounded-md text-xs font-medium">
-                  Save Look
+                <input
+                  value={decProsText}
+                  onChange={(e) => setDecProsText(e.target.value)}
+                  placeholder="Pros (comma-separated)..."
+                  className="sm:col-span-3 arch-input rounded-md px-3 py-1.5 text-xs"
+                />
+                <input
+                  value={decConsText}
+                  onChange={(e) => setDecConsText(e.target.value)}
+                  placeholder="Cons (comma-separated)..."
+                  className="sm:col-span-3 arch-input rounded-md px-3 py-1.5 text-xs"
+                />
+                <button type="submit" className="sm:col-span-2 arch-btn-primary rounded-md py-1.5 px-3 text-xs font-mono">
+                  + Log Decision
                 </button>
-              </div>
-            </div>
+              </form>
 
-            {data.wardrobe.length === 0 ? (
-              <EmptyState
-                code="STYLE.WARDROBE // 0_GARMENTS"
-                title="Your digital closet is empty"
-                subtitle="Catalog garments above (with optional Req. Level / Wallet ₹ milestone locks and local photo upload) and click items to assemble outfit combinations."
-              />
-            ) : (
-              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                {data.wardrobe.map((item) => {
-                  const isSel = selectedForOutfit.includes(item.id);
-                  const imgSrc = mediaMap[`wardrobe-${item.id}`];
-                  const minLvl = Number(item.reqLevel) || 1;
-                  const minBal = Number(item.reqBalance) || 0;
-                  const isLocked = telemetry.level < minLvl || telemetry.netBalance < minBal;
-
-                  return (
+              {(data.decisions || []).length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {(data.decisions || []).slice(0, 6).map((d) => (
                     <div
-                      key={item.id}
-                      onClick={() => {
-                        if (isLocked) {
-                          notify(`Locked! Requires LVL ${minLvl} & ₹${minBal.toLocaleString('en-IN')} Wallet balance`, 'err');
-                          return;
-                        }
-                        setSelectedForOutfit((prev) =>
-                          prev.includes(item.id) ? prev.filter((x) => x !== item.id) : [...prev, item.id]
-                        );
-                      }}
-                      className={`arch-panel p-3.5 rounded-xl cursor-pointer transition ${isLocked ? 'opacity-65' : ''}`}
-                      style={{ borderColor: isSel ? 'var(--accent)' : 'var(--border-hairline)' }}
+                      key={d.id}
+                      className="rounded-lg border p-3.5 space-y-2.5"
+                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', opacity: d.resolved ? 0.65 : 1 }}
                     >
-                      <div className="h-28 rounded-lg border flex items-center justify-center overflow-hidden mb-2.5 relative" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                        {imgSrc ? (
-                          <img src={imgSrc} alt={item.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <Icon name="style" size={24} className="opacity-30" />
-                        )}
-                        {(minLvl > 1 || minBal > 0) && (
-                          <span
-                            className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-mono inline-flex items-center gap-1 border"
-                            style={{
-                              backgroundColor: 'rgba(9,9,11,0.88)',
-                              color: isLocked ? 'var(--status-warn)' : 'var(--status-ok)',
-                              borderColor: isLocked ? 'var(--status-warn)' : 'var(--status-ok)'
-                            }}
+                      <div className="flex items-start justify-between gap-2">
+                        <span className={`text-xs font-semibold ${d.resolved ? 'line-through' : ''}`}>{d.title}</span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleDecisionResolved(d.id)}
+                            className="arch-btn-ghost px-2 py-0.5 rounded text-[10px] font-mono"
                           >
-                            <Icon name={isLocked ? 'lock' : 'unlock'} size={10} />
-                            <span>{isLocked ? `LVL ${minLvl}` : 'UNLOCKED'}</span>
-                          </span>
-                        )}
+                            {d.resolved ? 'Reopen' : 'Resolve'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteDecisionCard(d.id)}
+                            className="arch-btn-ghost p-1 rounded"
+                            title="Delete decision"
+                          >
+                            <Icon name="trash" size={11} />
+                          </button>
+                        </div>
                       </div>
-                      <div className="text-[10px] font-mono uppercase" style={{ color: 'var(--ink-muted)' }}>
-                        {item.category} &bull; {item.occasion}
-                      </div>
-                      <div className="text-xs font-semibold mt-0.5">{item.name}</div>
-                      <div className="flex items-center justify-between mt-1">
-                        <span className="text-xs font-mono tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                          ₹{item.price.toLocaleString('en-IN')}
-                        </span>
-                        {minBal > 0 && isLocked && (
-                          <span className="text-[9px] font-mono" style={{ color: 'var(--status-warn)' }}>
-                            Req ₹{minBal.toLocaleString('en-IN')}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {data.outfits.length > 0 && (
-              <div className="space-y-3">
-                <h3 className="text-sm font-mono uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                  SAVED LOOKBOOK COMBINATIONS
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {data.outfits.map((o) => (
-                    <div key={o.id} className="arch-panel p-4 rounded-xl">
-                      <div className="text-xs font-semibold">{o.name}</div>
-                      <div className="text-xs mt-2 space-y-1" style={{ color: 'var(--ink-secondary)' }}>
-                        {o.itemIds.map((id) => {
-                          const found = data.wardrobe.find((w) => w.id === id);
-                          return found ? (
-                            <div key={id} className="font-mono text-[11px]">
-                              &bull; {found.name} ({found.category})
-                            </div>
-                          ) : null;
-                        })}
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div className="space-y-1">
+                          <div className="font-mono text-[10px] uppercase" style={{ color: 'var(--status-ok)' }}>PROS</div>
+                          {(d.pros || []).length === 0 ? (
+                            <div style={{ color: 'var(--ink-dim)' }}>None listed</div>
+                          ) : (
+                            (d.pros || []).map((p, idx) => (
+                              <div key={idx} className="truncate" style={{ color: 'var(--ink-secondary)' }}>+ {p}</div>
+                            ))
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <div className="font-mono text-[10px] uppercase" style={{ color: 'var(--status-warn)' }}>CONS</div>
+                          {(d.cons || []).length === 0 ? (
+                            <div style={{ color: 'var(--ink-dim)' }}>None listed</div>
+                          ) : (
+                            (d.cons || []).map((c, idx) => (
+                              <div key={idx} className="truncate" style={{ color: 'var(--ink-secondary)' }}>- {c}</div>
+                            ))
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
-          </div>
-        );
-      };
-
-      // VIEW 8: EXPERIENCE ARCHIVE (India & Personal Bucket List)
-      const ExperiencesView = () => {
-        const { awardXP, data, focusLabel, focusMinutes, mediaMap, notify, secondsLeft, setActiveTab, setConfirmResetModal, setData, setFocusLabel, setFocusMinutes, setMediaMap, setProfileModal, setSecondsLeft, setTimerRunning, telemetry, timerRunning } = useContext(NexoraContext);
-        const [budgetFilter, setBudgetFilter] = useState('ALL');
-        const [title, setTitle] = useState('');
-        const [section, setSection] = useState('India');
-        const [cost, setCost] = useState('');
-        const [loc, setLoc] = useState('');
-
-        const addExp = (e) => {
-          e.preventDefault();
-          if (!title.trim()) return;
-          const ne = {
-            id: 'exp-' + Date.now(),
-            section,
-            title: title.trim(),
-            cost: Number(cost) || 0,
-            location: loc.trim() || 'India',
-            status: 'Planned'
-          };
-          setData((prev) => ({ ...prev, experiences: [ne, ...prev.experiences] }));
-          setTitle('');
-          setCost('');
-          setLoc('');
-          notify('Experience archived');
-        };
-
-        const filtered = data.experiences.filter((ex) => {
-          if (budgetFilter === 'FREE') return ex.cost === 0;
-          if (budgetFilter === '500') return ex.cost <= 500;
-          if (budgetFilter === '2000') return ex.cost <= 2000;
-          return true;
-        });
-
-        return (
-          <div className="space-y-6">
-            <div className="flex flex-wrap justify-between items-center gap-4">
-              <div>
-                <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                  08 // FIELD EXPEDITIONS & LIFE GOALS
-                </div>
-                <h1 className="text-2xl font-semibold heading-tight mt-1">Experience Archive</h1>
-              </div>
-              <div className="flex gap-1.5">
-                {[
-                  { id: 'ALL', label: 'All Budgets' },
-                  { id: 'FREE', label: 'Free (₹0)' },
-                  { id: '500', label: '≤ ₹500' },
-                  { id: '2000', label: '≤ ₹2,000' }
-                ].map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => setBudgetFilter(b.id)}
-                    className={`px-2.5 py-1 rounded text-xs font-mono ${budgetFilter === b.id ? 'arch-btn-primary' : 'arch-btn-ghost'}`}
-                  >
-                    {b.label}
-                  </button>
-                ))}
-              </div>
+              )}
             </div>
-
-            <form onSubmit={addExp} className="arch-panel p-4 rounded-xl grid grid-cols-1 md:grid-cols-12 gap-2.5">
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Experience or Expedition..." className="md:col-span-4 arch-input rounded-md px-3 py-2 text-xs" />
-              <input value={loc} onChange={(e) => setLoc(e.target.value)} placeholder="Location (e.g. Hampi, Ladakh)" className="md:col-span-3 arch-input rounded-md px-3 py-2 text-xs" />
-              <select value={section} onChange={(e) => setSection(e.target.value)} className="md:col-span-2 arch-input rounded-md px-2.5 py-2 text-xs">
-                <option value="India">India</option>
-                <option value="Personal">Personal</option>
-              </select>
-              <input type="number" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Est. ₹" className="md:col-span-2 arch-input rounded-md px-3 py-2 text-xs font-mono tabular-nums" />
-              <button type="submit" className="md:col-span-1 arch-btn-primary rounded-md py-2 text-xs font-medium">
-                Add
-              </button>
-            </form>
-
-            {data.experiences.length === 0 ? (
-              <EmptyState
-                code="EXPERIENCE.ARCHIVE // 0_ITEMS"
-                title="No expeditions or experiences logged"
-                subtitle="Add travel destinations across India or personal milestones above and filter by budget bracket."
-              />
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {['India', 'Personal'].map((sec) => (
-                  <div key={sec} className="space-y-3">
-                    <h2 className="font-mono text-xs uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                      {sec === 'India' ? 'EXPEDITIONS ACROSS INDIA' : 'PERSONAL MILESTONES'}
-                    </h2>
-                    {filtered.filter((e) => e.section === sec).map((ex) => (
-                      <div key={ex.id} className="arch-panel p-4 rounded-xl flex justify-between items-center">
-                        <div>
-                          <div className="text-[10px] font-mono tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                            {ex.location} &bull; Est. ₹{ex.cost.toLocaleString('en-IN')}
-                          </div>
-                          <div className="text-xs font-semibold mt-0.5">{ex.title}</div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setData((prev) => ({
-                              ...prev,
-                              experiences: prev.experiences.map((x) =>
-                                x.id === ex.id ? { ...x, status: x.status === 'Completed' ? 'Planned' : 'Completed' } : x
-                              )
-                            }));
-                            awardXP(75, `Completed Experience: ${ex.title}`);
-                          }}
-                          className={`px-2.5 py-1 rounded font-mono text-[11px] ${
-                            ex.status === 'Completed' ? 'arch-btn-primary' : 'arch-btn-ghost'
-                          }`}
-                        >
-                          {ex.status}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      };
-
-      // VIEW 9: MEMORY VAULT (Local Journal & Timeline)
-      const MemoryVaultView = () => {
-        const { awardXP, data, focusLabel, focusMinutes, mediaMap, notify, secondsLeft, setActiveTab, setConfirmResetModal, setData, setFocusLabel, setFocusMinutes, setMediaMap, setProfileModal, setSecondsLeft, setTimerRunning, telemetry, timerRunning } = useContext(NexoraContext);
-        const [title, setTitle] = useState('');
-        const [type, setType] = useState('Daily Log');
-        const [mood, setMood] = useState('Focused');
-        const [text, setText] = useState('');
-
-        const addEntry = (e) => {
-          e.preventDefault();
-          if (!title.trim() || !text.trim()) return;
-          const nd = {
-            id: 'd-' + Date.now(),
-            type,
-            title: title.trim(),
-            date: new Date().toISOString().split('T')[0],
-            mood,
-            text: text.trim()
-          };
-          setData((prev) => ({ ...prev, diary: [nd, ...prev.diary] }));
-          setTitle('');
-          setText('');
-          notify('Entry committed to local Memory Vault');
-        };
-
-        return (
-          <div className="space-y-6">
-            <div>
-              <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                09 // LOCAL-FIRST REFLECTION ARCHIVE
-              </div>
-              <h1 className="text-2xl font-semibold heading-tight mt-1">Memory Vault</h1>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <form onSubmit={addEntry} className="lg:col-span-5 arch-panel p-5 rounded-xl space-y-3">
-                <div className="font-mono text-xs uppercase" style={{ color: 'var(--ink-muted)' }}>NEW ARCHIVE ENTRY</div>
-                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Entry Headline..." className="w-full arch-input rounded-md px-3 py-2 text-xs" />
-                <div className="grid grid-cols-2 gap-2">
-                  <select value={type} onChange={(e) => setType(e.target.value)} className="arch-input rounded-md px-2.5 py-2 text-xs">
-                    <option>Daily Log</option>
-                    <option>Architecture Note</option>
-                    <option>Lessons Learned</option>
-                    <option>Monthly Reflection</option>
-                    <option>Future Letter</option>
-                  </select>
-                  <select value={mood} onChange={(e) => setMood(e.target.value)} className="arch-input rounded-md px-2.5 py-2 text-xs font-mono">
-                    <option>Focused</option>
-                    <option>Analytical</option>
-                    <option>Calm</option>
-                    <option>Grateful</option>
-                  </select>
-                </div>
-                <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write reflection, engineering post-mortem, or note..." className="w-full arch-input rounded-md p-3 text-xs leading-relaxed" />
-                <button type="submit" className="w-full py-2 rounded-md arch-btn-primary text-xs font-medium">
-                  Commit Entry to Vault
-                </button>
-              </form>
-
-              <div className="lg:col-span-7 space-y-3">
-                {data.diary.length === 0 ? (
-                  <EmptyState
-                    code="MEMORY.VAULT // 0_ENTRIES"
-                    title="Memory timeline is empty"
-                    subtitle="Entries are persisted locally in your browser storage. Use the composer on the left to record reflections or letters."
-                  />
-                ) : (
-                  <div className="space-y-3 border-l pl-4">
-                    {data.diary.map((d) => (
-                      <div key={d.id} className="arch-panel p-4 rounded-xl space-y-1.5">
-                        <div className="flex justify-between items-center text-[11px] font-mono tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                          <span>{d.date} &bull; {d.type}</span>
-                          <span>STATE: {d.mood.toUpperCase()}</span>
-                        </div>
-                        <h4 className="text-sm font-semibold">{d.title}</h4>
-                        <p className="text-xs leading-relaxed whitespace-pre-wrap" style={{ color: 'var(--ink-secondary)' }}>
-                          {d.text}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      };
-
-      // VIEW 9B: SECRET VAULT TRAPDOOR (Combined Memory Vault + Experience Archive)
-      const SecretVaultView = () => {
-        const { setActiveTab } = useContext(NexoraContext);
-        const [vaultSection, setVaultSection] = useState('memory');
-
-        return (
-          <div className="space-y-6">
-            <div className="arch-panel rounded-xl p-4 flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--status-ok)' }}>
-              <div className="flex items-center gap-2.5">
-                <Icon name="unlock" size={16} />
-                <div>
-                  <div className="font-mono text-[10px] uppercase tracking-widest" style={{ color: 'var(--status-ok)' }}>
-                    CLASSIFIED TRAPDOOR UNLOCKED // ZERO SIDEBAR FOOTPRINT
-                  </div>
-                  <div className="text-xs font-mono" style={{ color: 'var(--ink-secondary)' }}>
-                    Shortcut: <kbd className="px-1 py-0.5 border rounded">H</kbd> then <kbd className="px-1 py-0.5 border rounded">O</kbd> (or <kbd className="px-1 py-0.5 border rounded">Alt+V</kbd>). Press <kbd className="px-1 py-0.5 border rounded">Esc</kbd> to lock immediately.
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setVaultSection('memory')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-mono ${vaultSection === 'memory' ? 'arch-btn-primary' : 'arch-btn-ghost'}`}
-                >
-                  MEMORY VAULT
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVaultSection('experiences')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-mono ${vaultSection === 'experiences' ? 'arch-btn-primary' : 'arch-btn-ghost'}`}
-                >
-                  EXPERIENCE ARCHIVE
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('dashboard')}
-                  className="arch-btn-ghost px-3 py-1.5 rounded-md text-xs font-mono"
-                  style={{ color: 'var(--status-err)' }}
-                >
-                  LOCK VAULT [ESC]
-                </button>
-              </div>
-            </div>
-
-            {vaultSection === 'memory' ? <MemoryVaultView /> : <ExperiencesView />}
           </div>
         );
       };
@@ -5852,10 +5085,6 @@ const NexoraContext = createContext(null);
                   onNewBest={(sc) =>
                     setData((prev) => ({ ...prev, arcadeScores: { ...prev.arcadeScores, snakeHigh: sc } }))
                   }
-                  onUnlockVault={() => {
-                    notify('Classified Vault Trapdoor Unlocked');
-                    setActiveTab('secret-vault');
-                  }}
                 />
               </div>
 
@@ -5935,504 +5164,8 @@ const NexoraContext = createContext(null);
         );
       };
 
-      // VIEW 15: HABIT DESIGN & IDENTITY LAB
-      const HabitDesignView = () => {
-        const { data, setData, notify, awardXP } = useContext(NexoraContext);
-
-        const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const todayDate = new Date();
-        const todayKey = ymd(todayDate);
-        const yestDate = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate() - 1);
-        const yesterdayKey = ymd(yestDate);
-
-        const habitDesigns = data.habitDesigns || [];
-        const identityVotes = data.identityVotes || [];
-
-        const stacks = habitDesigns.filter((item) => item.kind !== 'scorecard');
-        const scorecardItems = habitDesigns.filter((item) => item.kind === 'scorecard');
-
-        const [identityInput, setIdentityInput] = useState('');
-        const [anchor, setAnchor] = useState('');
-        const [habit, setHabit] = useState('');
-        const [place, setPlace] = useState('');
-        const [twoMin, setTwoMin] = useState('');
-        const [selectedIdentityId, setSelectedIdentityId] = useState('');
-
-        const [actionText, setActionText] = useState('');
-        const [actionTag, setActionTag] = useState('+');
-
-        const addIdentity = (e) => {
-          e.preventDefault();
-          if (!identityInput.trim()) return;
-          const newId = {
-            id: 'idv-' + Date.now(),
-            statement: identityInput.trim(),
-            votes: 0
-          };
-          setData((prev) => ({
-            ...prev,
-            identityVotes: [...(prev.identityVotes || []), newId]
-          }));
-          if (!selectedIdentityId) setSelectedIdentityId(newId.id);
-          setIdentityInput('');
-          notify('Identity statement registered');
-        };
-
-        const castDirectVote = (idObj) => {
-          playTactileClick(data.profile.soundEnabled, 880, 12);
-          setData((prev) => ({
-            ...prev,
-            identityVotes: (prev.identityVotes || []).map((v) =>
-              v.id === idObj.id ? { ...v, votes: (Number(v.votes) || 0) + 1 } : v
-            )
-          }));
-          awardXP(10, `Identity Vote: I am someone who ${idObj.statement}`);
-        };
-
-        const deleteIdentity = (id) => {
-          setData((prev) => ({
-            ...prev,
-            identityVotes: (prev.identityVotes || []).filter((v) => v.id !== id)
-          }));
-        };
-
-        const addStack = (e) => {
-          e.preventDefault();
-          if (!anchor.trim() || !habit.trim()) return;
-          const newStack = {
-            id: 'hd-' + Date.now(),
-            kind: 'stack',
-            anchor: anchor.trim(),
-            habit: habit.trim(),
-            place: place.trim() || 'workspace',
-            twoMin: twoMin.trim() || 'Start for 2 minutes',
-            identityId: selectedIdentityId || (identityVotes[0]?.id || ''),
-            createdAt: todayKey,
-            logs: {}
-          };
-          setData((prev) => ({
-            ...prev,
-            habitDesigns: [newStack, ...(prev.habitDesigns || [])]
-          }));
-          setAnchor('');
-          setHabit('');
-          setPlace('');
-          setTwoMin('');
-          notify('Habit stack architected');
-        };
-
-        const checkInStack = (stack) => {
-          const alreadyDone = !!(stack.logs && stack.logs[todayKey]);
-          playTactileClick(data.profile.soundEnabled, alreadyDone ? 520 : 920, 14);
-
-          setData((prev) => {
-            const nextDesigns = (prev.habitDesigns || []).map((item) => {
-              if (item.id !== stack.id) return item;
-              const nextLogs = { ...(item.logs || {}) };
-              if (alreadyDone) {
-                delete nextLogs[todayKey];
-              } else {
-                nextLogs[todayKey] = true;
-              }
-              return { ...item, logs: nextLogs };
-            });
-
-            const nextIdentities = (prev.identityVotes || []).map((v) => {
-              if (v.id !== stack.identityId) return v;
-              const currentVotes = Number(v.votes) || 0;
-              return {
-                ...v,
-                votes: alreadyDone ? Math.max(0, currentVotes - 1) : currentVotes + 1
-              };
-            });
-
-            return {
-              ...prev,
-              habitDesigns: nextDesigns,
-              identityVotes: nextIdentities
-            };
-          });
-
-          if (!alreadyDone) {
-            awardXP(25, `Completed Stack: ${stack.habit}`);
-          }
-        };
-
-        const deleteDesignItem = (id) => {
-          setData((prev) => ({
-            ...prev,
-            habitDesigns: (prev.habitDesigns || []).filter((item) => item.id !== id)
-          }));
-        };
-
-        const addScorecardAction = (e) => {
-          e.preventDefault();
-          if (!actionText.trim()) return;
-          const newItem = {
-            id: 'sc-' + Date.now(),
-            kind: 'scorecard',
-            title: actionText.trim(),
-            tag: actionTag,
-            date: todayKey
-          };
-          setData((prev) => ({
-            ...prev,
-            habitDesigns: [...(prev.habitDesigns || []), newItem]
-          }));
-          setActionText('');
-          notify('Daily action logged to Scorecard');
-        };
-
-        const todayScorecard = scorecardItems.filter((item) => !item.date || item.date === todayKey);
-        const plusCount = todayScorecard.filter((i) => i.tag === '+').length;
-        const equalCount = todayScorecard.filter((i) => i.tag === '=').length;
-        const minusCount = todayScorecard.filter((i) => i.tag === '-').length;
-
-        return (
-          <div className="space-y-6">
-            <div>
-              <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                15 // ATOMIC ARCHITECTURE &amp; IDENTITY TELEMETRY
-              </div>
-              <h1 className="text-2xl font-semibold heading-tight mt-1">Habit Design &amp; Identity Lab</h1>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 arch-panel rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    01 // IDENTITY VOTES (PROGRESS TOWARD 100 VOTES)
-                  </span>
-                  <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
-                    {identityVotes.length} IDENTITIES
-                  </span>
-                </div>
-
-                <form onSubmit={addIdentity} className="flex flex-col sm:flex-row gap-2">
-                  <div className="flex-1 flex items-center arch-input rounded-md px-3 py-1.5">
-                    <span className="font-mono text-xs mr-1.5 shrink-0" style={{ color: 'var(--ink-muted)' }}>
-                      I am someone who
-                    </span>
-                    <input
-                      value={identityInput}
-                      onChange={(e) => setIdentityInput(e.target.value)}
-                      placeholder="ships clean code daily, never misses workouts..."
-                      className="w-full bg-transparent text-xs focus:outline-none"
-                    />
-                  </div>
-                  <button type="submit" className="arch-btn-primary px-3.5 py-2 rounded-md text-xs font-mono shrink-0 inline-flex items-center gap-1.5">
-                    <Icon name="plus" size={14} />
-                    <span>Add Identity</span>
-                  </button>
-                </form>
-
-                {identityVotes.length === 0 ? (
-                  <EmptyState
-                    code="IDENTITY.VOTES // 0_RECORDS"
-                    title="No identity statements defined"
-                    subtitle="Define who you are becoming above. Every habit stack check-in casts a vote toward your 100-vote identity benchmark."
-                  />
-                ) : (
-                  <div className="space-y-3">
-                    {identityVotes.map((idObj) => {
-                      const votes = Number(idObj.votes) || 0;
-                      const pct = Math.min(100, votes);
-                      return (
-                        <div key={idObj.id} className="p-3.5 rounded-lg border space-y-2" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="text-xs font-semibold">
-                              <span style={{ color: 'var(--ink-secondary)' }}>I am someone who </span>
-                              <span>{idObj.statement}</span>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--status-ok)' }}>
-                                {votes} / 100 VOTES
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => castDirectVote(idObj)}
-                                className="arch-btn-ghost px-2 py-0.5 rounded text-[10px] font-mono"
-                              >
-                                +1 VOTE
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => deleteIdentity(idObj.id)}
-                                className="arch-btn-ghost p-1 rounded"
-                              >
-                                <Icon name="trash" size={12} />
-                              </button>
-                            </div>
-                          </div>
-                          <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                            <div
-                              className="h-full transition-all duration-300"
-                              style={{ width: `${pct}%`, backgroundColor: 'var(--status-ok)' }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div className="lg:col-span-5 arch-panel rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    02 // DAILY HABIT SCORECARD ({todayKey})
-                  </span>
-                </div>
-
-                <div className="hairline-grid grid grid-cols-3 rounded-lg overflow-hidden text-center">
-                  <div className="hairline-cell p-2.5">
-                    <div className="font-mono text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>GOOD (+)</div>
-                    <div className="font-mono text-lg font-semibold tabular-nums mt-0.5" style={{ color: 'var(--status-ok)' }}>
-                      +{plusCount}
-                    </div>
-                  </div>
-                  <div className="hairline-cell p-2.5">
-                    <div className="font-mono text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>NEUTRAL (=)</div>
-                    <div className="font-mono text-lg font-semibold tabular-nums mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
-                      ={equalCount}
-                    </div>
-                  </div>
-                  <div className="hairline-cell p-2.5">
-                    <div className="font-mono text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>BAD (-)</div>
-                    <div className="font-mono text-lg font-semibold tabular-nums mt-0.5" style={{ color: 'var(--status-err)' }}>
-                      -{minusCount}
-                    </div>
-                  </div>
-                </div>
-
-                <form onSubmit={addScorecardAction} className="flex gap-2">
-                  <input
-                    value={actionText}
-                    onChange={(e) => setActionText(e.target.value)}
-                    placeholder="Daily action (e.g., Check phone in bed, Read 10p)..."
-                    className="flex-1 arch-input rounded-md px-3 py-1.5 text-xs"
-                  />
-                  <select
-                    value={actionTag}
-                    onChange={(e) => setActionTag(e.target.value)}
-                    className="arch-input rounded-md px-2.5 py-1.5 text-xs font-mono"
-                  >
-                    <option value="+">Good (+)</option>
-                    <option value="=">Neutral (=)</option>
-                    <option value="-">Bad (-)</option>
-                  </select>
-                  <button type="submit" className="arch-btn-primary px-3 py-1.5 rounded-md text-xs font-mono">
-                    Log
-                  </button>
-                </form>
-
-                {todayScorecard.length === 0 ? (
-                  <div className="py-6 text-center border border-dashed rounded-lg">
-                    <p className="font-mono text-xs" style={{ color: 'var(--ink-muted)' }}>
-                      NO ACTIONS SCORED TODAY
-                    </p>
-                  </div>
-                ) : (
-                  <div className="divide-y max-h-48 overflow-y-auto pr-1">
-                    {todayScorecard.map((item) => (
-                      <div key={item.id} className="py-2 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className="font-mono text-xs font-bold px-2 py-0.5 rounded border tabular-nums"
-                            style={{
-                              color: item.tag === '+' ? 'var(--status-ok)' : item.tag === '-' ? 'var(--status-err)' : 'var(--ink-secondary)',
-                              borderColor: item.tag === '+' ? 'var(--status-ok)' : item.tag === '-' ? 'var(--status-err)' : 'var(--border-hairline)'
-                            }}
-                          >
-                            {item.tag}
-                          </span>
-                          <span className="text-xs">{item.title}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => deleteDesignItem(item.id)}
-                          className="arch-btn-ghost p-1 rounded"
-                        >
-                          <Icon name="trash" size={12} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="arch-panel rounded-xl p-5 space-y-4">
-              <span className="font-mono text-[11px] uppercase tracking-wider block" style={{ color: 'var(--ink-muted)' }}>
-                03 // HABIT STACKING BUILDER &amp; 2-MINUTE RULE GATEWAY
-              </span>
-
-              <form onSubmit={addStack} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-                <div className="md:col-span-3">
-                  <label className="font-mono text-[10px] uppercase block mb-1" style={{ color: 'var(--ink-muted)' }}>
-                    AFTER I [ANCHOR]
-                  </label>
-                  <input
-                    value={anchor}
-                    onChange={(e) => setAnchor(e.target.value)}
-                    placeholder="pour morning coffee"
-                    className="w-full arch-input rounded-md px-3 py-2 text-xs"
-                  />
-                </div>
-
-                <div className="md:col-span-3">
-                  <label className="font-mono text-[10px] uppercase block mb-1" style={{ color: 'var(--ink-muted)' }}>
-                    I WILL [NEW HABIT]
-                  </label>
-                  <input
-                    value={habit}
-                    onChange={(e) => setHabit(e.target.value)}
-                    placeholder="solve 1 graph problem"
-                    className="w-full arch-input rounded-md px-3 py-2 text-xs"
-                  />
-                </div>
-
-                <div className="md:col-span-2">
-                  <label className="font-mono text-[10px] uppercase block mb-1" style={{ color: 'var(--ink-muted)' }}>
-                    IN [PLACE]
-                  </label>
-                  <input
-                    value={place}
-                    onChange={(e) => setPlace(e.target.value)}
-                    placeholder="at my study desk"
-                    className="w-full arch-input rounded-md px-3 py-2 text-xs"
-                  />
-                </div>
-
-                <div className="md:col-span-2">
-                  <label className="font-mono text-[10px] uppercase block mb-1" style={{ color: 'var(--ink-muted)' }}>
-                    2-MINUTE VERSION
-                  </label>
-                  <input
-                    value={twoMin}
-                    onChange={(e) => setTwoMin(e.target.value)}
-                    placeholder="Open IDE & read prompt"
-                    className="w-full arch-input rounded-md px-3 py-2 text-xs"
-                  />
-                </div>
-
-                <div className="md:col-span-2">
-                  <label className="font-mono text-[10px] uppercase block mb-1" style={{ color: 'var(--ink-muted)' }}>
-                    LINKED IDENTITY
-                  </label>
-                  <div className="flex gap-1.5">
-                    <select
-                      value={selectedIdentityId}
-                      onChange={(e) => setSelectedIdentityId(e.target.value)}
-                      className="w-full arch-input rounded-md px-2 py-2 text-xs font-mono"
-                    >
-                      <option value="">-- Optional --</option>
-                      {identityVotes.map((idObj) => (
-                        <option key={idObj.id} value={idObj.id}>
-                          {idObj.statement.slice(0, 18)}
-                        </option>
-                      ))}
-                    </select>
-                    <button type="submit" className="arch-btn-primary px-3 py-2 rounded-md text-xs font-mono shrink-0">
-                      + Stack
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
-
-            {stacks.length === 0 ? (
-              <EmptyState
-                code="HABIT.STACKS // 0_ARCHITECTURES"
-                title="No habit stacks built yet"
-                subtitle="Chain a new behavior to an existing daily anchor above, define its 2-minute gateway version, and check in daily."
-              />
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {stacks.map((st) => {
-                  const doneToday = !!(st.logs && st.logs[todayKey]);
-                  const doneYesterday = !!(st.logs && st.logs[yesterdayKey]);
-                  const createdToday = st.createdAt === todayKey;
-                  const neverMissTwiceAlert = !createdToday && !doneYesterday && !doneToday;
-                  const linkedIdentity = identityVotes.find((v) => v.id === st.identityId);
-
-                  return (
-                    <div
-                      key={st.id}
-                      className="arch-panel rounded-xl p-5 flex flex-col justify-between space-y-4"
-                      style={{
-                        borderColor: neverMissTwiceAlert ? 'var(--status-warn)' : doneToday ? 'var(--status-ok)' : 'var(--border-hairline)'
-                      }}
-                    >
-                      <div className="space-y-3">
-                        {neverMissTwiceAlert && (
-                          <div
-                            className="px-3 py-2 rounded-md border font-mono text-[11px] flex items-center justify-between"
-                            style={{
-                              borderColor: 'var(--status-warn)',
-                              color: 'var(--status-warn)',
-                              backgroundColor: 'var(--bg-canvas)'
-                            }}
-                          >
-                            <span>NEVER MISS TWICE // MISSED YESTERDAY ({yesterdayKey})</span>
-                            <span className="font-semibold">EXECUTE 2M RULE NOW</span>
-                          </div>
-                        )}
-
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                            STACK PROTOCOL {linkedIdentity ? `• VOTE: ${linkedIdentity.statement}` : ''}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => deleteDesignItem(st.id)}
-                            className="arch-btn-ghost p-1 rounded"
-                          >
-                            <Icon name="trash" size={12} />
-                          </button>
-                        </div>
-
-                        <p className="text-sm leading-relaxed">
-                          <span style={{ color: 'var(--ink-secondary)' }}>After I </span>
-                          <strong className="font-semibold">{st.anchor}</strong>
-                          <span style={{ color: 'var(--ink-secondary)' }}>, I will </span>
-                          <strong className="font-semibold" style={{ color: 'var(--status-ok)' }}>{st.habit}</strong>
-                          <span style={{ color: 'var(--ink-secondary)' }}>, in </span>
-                          <strong className="font-semibold">{st.place}</strong>.
-                        </p>
-
-                        <div className="p-2.5 rounded-md border font-mono text-xs" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                          <span style={{ color: 'var(--ink-muted)' }}>2-MINUTE GATEWAY: </span>
-                          <span>{st.twoMin}</span>
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                          TOTAL CHECK-INS: {Object.keys(st.logs || {}).length}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => checkInStack(st)}
-                          className={`px-3.5 py-1.5 rounded-md text-xs font-mono inline-flex items-center gap-1.5 ${
-                            doneToday ? 'arch-btn-primary' : 'arch-btn-ghost'
-                          }`}
-                        >
-                          <Icon name="check" size={13} />
-                          <span>{doneToday ? 'VERIFIED TODAY' : 'CHECK IN TODAY (+1 VOTE)'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        );
-      };
-
-      // VIEW 16: STUDY VAULT & 1-3-7 REVISION MATRIX
-      const StudyVaultView = () => {
+      // ACADEMY SUB-PANEL: STUDY VAULT & 1-3-7 REVISION MATRIX
+      const StudyVaultPanel = () => {
         const { data, setData, notify, awardXP } = useContext(NexoraContext);
 
         const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -6482,6 +5215,7 @@ const NexoraContext = createContext(null);
 
         const markReviewDone = (topicId, interval, currentlyDone) => {
           playTactileClick(data.profile.soundEnabled, currentlyDone ? 520 : 920, 12);
+          const targetTopic = (data.revisionTopics || []).find((t) => t.id === topicId);
           setData((prev) => ({
             ...prev,
             revisionTopics: (prev.revisionTopics || []).map((t) => {
@@ -6495,6 +5229,16 @@ const NexoraContext = createContext(null);
             })
           }));
           if (!currentlyDone) {
+            const topicTitle = targetTopic?.title || 'Revision Topic';
+            fluxBus.completeStudyTask({
+              taskId: `${topicId}-d${interval}`,
+              title: `${topicTitle} (+${interval}d review)`,
+              roadmapId: 'study-vault',
+              roadmapTitle: 'Study Vault Mastery',
+              totalTasks: Math.max(1, allReviewsFlat.length),
+              habitId: 'study-vault',
+              habitName: 'Study Vault Practice'
+            });
             awardXP(10, `Completed Day +${interval} revision`);
           }
         };
@@ -6771,13 +5515,6 @@ const NexoraContext = createContext(null);
 
         return (
           <div className="space-y-6">
-            <div>
-              <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                16 // SPACED REPETITION &amp; HIERARCHICAL KNOWLEDGE TREE
-              </div>
-              <h1 className="text-2xl font-semibold heading-tight mt-1">Study Vault &amp; 1-3-7 Revision Matrix</h1>
-            </div>
-
             <div className="arch-panel rounded-xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -7578,7 +6315,6 @@ const NexoraContext = createContext(null);
             <StartupPasswordManager
               operatorName={data.profile.name}
               onNotify={notify}
-              onOpenVault={() => setActiveTab('secret-vault')}
             />
 
             <div
@@ -7597,7 +6333,7 @@ const NexoraContext = createContext(null);
                     LOCAL STORAGE VAULT // MULTI-JSON MERGE &amp; WORKSPACE MANAGER
                   </div>
                   <p className="text-[11px] mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
-                    Add 2 or more JSON files together without losing data. Select multiple `.json` files at once or upload them one by one to combine courses, missions, wallet, habits, and Dayflow schedules.
+                    Add 2 or more JSON files together without losing data. Select multiple `.json` files at once or upload them one by one to combine courses, missions, habits, Study Vault, and Dayflow schedules.
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 p-1 rounded-lg border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
@@ -7774,13 +6510,29 @@ const NexoraContext = createContext(null);
       // Voice Dictation HUD Settings inside System Core
       const VoiceDictationSettings = ({ onNotify }) => {
         const [vhSettings, updateVhSettings] = useVoiceHudSettings();
-        const [phoneSettings, updatePhoneSettings, resetPhoneSettings] = useVoiceHudPhoneSettings();
+        const [isMobileDisabled, setIsMobileDisabled] = useState(() => isMobileVoiceHudDisabled());
         const [capturing, setCapturing] = useState(false);
         const [captureWarning, setCaptureWarning] = useState('');
         const [micPermission, setMicPermission] = useState('not asked'); // 'granted' | 'denied' | 'not asked'
         const [testingMic, setTestingMic] = useState(false);
         const [testMicLevel, setTestMicLevel] = useState(0);
         const testCleanupRef = useRef(null);
+
+        useEffect(() => {
+          const checkViewport = () => setIsMobileDisabled(isMobileVoiceHudDisabled());
+          checkViewport();
+          window.addEventListener('resize', checkViewport);
+          const mql = typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)') : null;
+          if (mql && typeof mql.addEventListener === 'function') {
+            mql.addEventListener('change', checkViewport);
+          }
+          return () => {
+            window.removeEventListener('resize', checkViewport);
+            if (mql && typeof mql.removeEventListener === 'function') {
+              mql.removeEventListener('change', checkViewport);
+            }
+          };
+        }, []);
 
         const refreshMicPermission = useCallback(async () => {
           try {
@@ -7911,6 +6663,8 @@ const NexoraContext = createContext(null);
             setTestMicLevel(0);
           }
         };
+
+        if (isMobileDisabled) return null;
 
         const chips = formatHotkeyChips(vhSettings.hotkey);
 
@@ -8107,16 +6861,16 @@ const NexoraContext = createContext(null);
               </div>
             </div>
 
-            {/* Phone In-App Shortcut (Resettable) & PC Anywhere Row */}
+            {/* Desktop PC Anywhere Row */}
             <div
               className="rounded-lg border p-3 space-y-2.5"
               style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
-              data-testid="voice-hud-phone-pc-settings"
+              data-testid="voice-hud-pc-settings"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-mono text-[11px] uppercase" style={{ color: 'var(--ink-muted)' }}>
-                    Phone Shortcut (In-App Only) &amp; PC Anywhere:
+                    Desktop Companion &amp; PC Anywhere:
                   </span>
                   <span
                     className="px-2 py-0.5 rounded text-[10px] font-mono border"
@@ -8126,95 +6880,37 @@ const NexoraContext = createContext(null);
                       color: '#A2BCFF',
                     }}
                   >
-                    $0 FREE • AUTO-CLIPBOARD
+                    DESKTOP ONLY • $0 FREE • AUTO-CLIPBOARD
                   </span>
                 </div>
 
-                <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-mono">
-                  <input
-                    type="checkbox"
-                    aria-label="Floating mic button"
-                    checked={phoneSettings.showFloatingMic}
-                    onChange={(e) =>
-                      updatePhoneSettings((prev) => ({ ...prev, showFloatingMic: e.target.checked }))
+                <button
+                  type="button"
+                  data-testid="voice-hud-pc-pip-btn"
+                  onClick={async () => {
+                    const opened = await openPcAnywhereMiniWindow();
+                    if (!opened) {
+                      triggerVoiceHudToggle();
+                    } else if (onNotify) {
+                      onNotify('Mini Voice Mic floated on top of PC windows');
                     }
-                    className="w-4 h-4 rounded cursor-pointer accent-current"
-                  />
-                  <span>Floating Mic Button</span>
-                </label>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor="flux-phone-gesture-select" className="font-mono text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                    Phone gesture:
-                  </label>
-                  <select
-                    id="flux-phone-gesture-select"
-                    aria-label="Phone shortcut gesture"
-                    data-testid="voice-hud-phone-gesture-select"
-                    value={phoneSettings.gesture}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      updatePhoneSettings((prev) => ({ ...prev, gesture: val }));
-                      if (onNotify) onNotify(`Phone in-app voice shortcut set to ${val}`);
-                    }}
-                    className="arch-input px-2.5 py-1 rounded text-xs font-mono"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated)',
-                      borderColor: 'var(--border-elevated)',
-                      color: 'var(--ink-primary)',
-                    }}
-                  >
-                    <option value="two-finger-tap">2-Finger Tap anywhere in app (Default)</option>
-                    <option value="double-tap">Double-Tap empty area in app</option>
-                    <option value="triple-tap">Triple-Tap anywhere in app</option>
-                    <option value="floating-only">Floating Mic Button only</option>
-                  </select>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    data-testid="voice-hud-reset-phone-shortcut"
-                    onClick={() => {
-                      resetPhoneSettings();
-                      if (onNotify) {
-                        onNotify('Phone voice shortcut & floating mic button reset to default');
-                      }
-                    }}
-                    className="arch-btn-ghost px-2.5 py-1 rounded text-xs font-mono"
-                  >
-                    Reset phone shortcut
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="voice-hud-pc-pip-btn"
-                    onClick={async () => {
-                      const opened = await openPcAnywhereMiniWindow();
-                      if (!opened) {
-                        triggerVoiceHudToggle();
-                      } else if (onNotify) {
-                        onNotify('Mini Voice Mic floated on top of PC windows');
-                      }
-                    }}
-                    className="arch-btn-ghost px-2.5 py-1 rounded text-xs font-mono"
-                  >
-                    Float Mini Mic on PC
-                  </button>
-                </div>
+                  }}
+                  className="arch-btn-ghost px-2.5 py-1 rounded text-xs font-mono"
+                >
+                  Float Mini Mic on PC
+                </button>
               </div>
 
               <p className="text-[10px] font-mono" style={{ color: 'var(--ink-muted)' }}>
-                On phone, voice dictation works strictly inside FLUX (auto-stops when app is minimized) via the draggable mic button or touch gesture. On PC, every transcript is inserted into the focused field and auto-copied so you can press Ctrl+V in any external PC app.
+                Desktop-only feature (disabled on mobile viewports &lt;768px and touch devices). Every transcript is inserted into the focused field and auto-copied so you can press Ctrl+V in any external PC app.
               </p>
             </div>
           </div>
         );
       };
 
-      // Startup Password / PIN Security & Classified Vault Shortcut Manager inside System Core
-      const StartupPasswordManager = ({ operatorName, onNotify, onOpenVault }) => {
+      // Startup Password / PIN Security Manager inside System Core
+      const StartupPasswordManager = ({ operatorName, onNotify }) => {
         const [authRecord, setAuthRecord] = useState(() => getAuth());
         const [newPin, setNewPin] = useState('');
         const [confirmPin, setConfirmPin] = useState('');
@@ -8274,7 +6970,7 @@ const NexoraContext = createContext(null);
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="font-mono text-xs uppercase" style={{ color: 'var(--ink-muted)' }}>
-                  ACCESS SECURITY // STARTUP PASSWORD &amp; CLASSIFIED VAULT SHORTCUT
+                  ACCESS SECURITY // STARTUP PASSWORD
                 </div>
                 <p className="text-[11px] mt-1" style={{ color: 'var(--ink-secondary)' }}>
                   Keep, change, or remove the password/PIN required when opening FLUX.
@@ -8370,27 +7066,15 @@ const NexoraContext = createContext(null);
                   </>
                 )}
               </div>
-
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                <span>
-                  Classified Vault Shortcut: press <kbd className="px-1.5 py-0.5 border rounded">H</kbd> then <kbd className="px-1.5 py-0.5 border rounded">O</kbd> (or <kbd className="px-1.5 py-0.5 border rounded">Alt+V</kbd>)
-                </span>
-                <button
-                  type="button"
-                  onClick={onOpenVault}
-                  className="arch-btn-ghost px-2.5 py-1 rounded text-[10px] font-mono"
-                >
-                  Open Vault &rarr;
-                </button>
-              </div>
             </div>
           </div>
         );
       };
 
       // VIEW 17: BIO-STATE & NSDR LAB
-      const BioStateView = () => {
-        const { data, setData, setActiveTab, notify, awardXP, isAudioPlaying: isPlaying, sleepTimerSec, nsdrRunning, nsdrSecLeft, breathTick, stopAudio, startAudio, toggleNsdr, setNsdrSecLeft, setSleepTimerSec } = useContext(NexoraContext);
+      // VIEW 17: PULSE (Passive Read-Only Telemetry Workbench + Bio-State & NSDR Readout)
+      const PulseView = () => {
+        const { data, setActiveTab, telemetry, isAudioPlaying: isPlaying, nsdrRunning, nsdrSecLeft, breathTick } = useContext(NexoraContext);
 
         const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         const today = new Date();
@@ -8400,58 +7084,26 @@ const NexoraContext = createContext(null);
         const bioLog = data.bioLog || { days: {}, templates: {} };
         const daysMap = bioLog.days || {};
         const audioPrefs = data.audioPrefs || { track: 'pink', volume: 0.4, timerMin: 15, nsdrDuration: 10 };
+        const currentDayData = daysMap[todayKey] || { waterMl: 0, sleepHrs: 0, schedule: [] };
 
-        const [selectedDate, setSelectedDate] = useState(todayKey);
-        const [customWater, setCustomWater] = useState('');
-        const [sleepInput, setSleepInput] = useState('');
+        const [dfState] = useState(() => loadDayflowState());
+        const [busQuota, setBusQuota] = useState(() => fluxBus.getDeepWorkQuota());
+        const [busStreak, setBusStreak] = useState(() => fluxBus.getTelemetryStreaks());
 
-        const currentDayData = daysMap[selectedDate] || { waterMl: 0, sleepHrs: 0, schedule: [] };
-
-        const updateDayData = (dateKey, patch) => {
-          setData((prev) => {
-            const prevBio = prev.bioLog || { days: {}, templates: {} };
-            const prevDays = prevBio.days || {};
-            const existing = prevDays[dateKey] || { waterMl: 0, sleepHrs: 0, schedule: [] };
-            return {
-              ...prev,
-              bioLog: {
-                ...prevBio,
-                days: {
-                  ...prevDays,
-                  [dateKey]: { ...existing, ...patch }
-                }
-              }
-            };
-          });
-        };
-
-        const updateAudioPrefs = (patch) => {
-          setData((prev) => ({
-            ...prev,
-            audioPrefs: { ...(prev.audioPrefs || audioPrefs), ...patch }
-          }));
-        };
-
-        const addWater = (ml) => {
-          const amount = Number(ml) || 0;
-          if (amount === 0) return;
-          const prevMl = Number(currentDayData.waterMl) || 0;
-          const nextMl = Math.max(0, prevMl + amount);
-          updateDayData(selectedDate, { waterMl: nextMl });
-          if (prevMl < 3000 && nextMl >= 3000) {
-            awardXP(15, 'Reached 3000ml hydration target');
-          } else {
-            notify(`Hydration: ${nextMl} / 3000 ml`);
-          }
-        };
-
-        const saveSleep = (e) => {
-          e.preventDefault();
-          const hrs = Math.max(0, Math.min(24, Number(sleepInput) || 0));
-          updateDayData(selectedDate, { sleepHrs: hrs });
-          setSleepInput('');
-          notify(`Logged ${hrs}h sleep for ${selectedDate}`);
-        };
+        useEffect(() => {
+          const refreshBus = () => {
+            setBusQuota(fluxBus.getDeepWorkQuota());
+            setBusStreak(fluxBus.getTelemetryStreaks());
+          };
+          const offQuota = fluxBus.on(FLUX_EVENTS.DEEP_WORK_UPDATED, refreshBus);
+          const offStreak = fluxBus.on(FLUX_EVENTS.STREAK_UPDATED, refreshBus);
+          const offReset = fluxBus.on(FLUX_EVENTS.STATE_RESET, refreshBus);
+          return () => {
+            offQuota();
+            offStreak();
+            offReset();
+          };
+        }, []);
 
         const last7Days = useMemo(() => {
           const arr = [];
@@ -8484,479 +7136,216 @@ const NexoraContext = createContext(null);
         const totalNsdrSec = (audioPrefs.nsdrDuration || 10) * 60;
         const nsdrProgress = Math.min(1, Math.max(0, 1 - nsdrSecLeft / Math.max(1, totalNsdrSec)));
         const nsdrPct = Math.round(nsdrProgress * 100);
-        const nsdrStageIndex =
-          nsdrProgress < 0.2
-            ? 0
-            : nsdrProgress < 0.55
-            ? 1
-            : nsdrProgress < 0.85
-            ? 2
-            : 3;
-
-        const NSDR_STAGES = [
-          {
-            code: 'STAGE 01',
-            title: 'Settle In & Down-Regulate',
-            range: '0% – 20%',
-            desc: 'Close eyes, unclench jaw, drop shoulders, and lengthen exhalations to activate vagal tone.'
-          },
-          {
-            code: 'STAGE 02',
-            title: 'Somatic Body Scan',
-            range: '20% – 55%',
-            desc: 'Sweep attention from forehead to toes, observing sensation without judgment or effort.'
-          },
-          {
-            code: 'STAGE 03',
-            title: 'Release Autonomic Tension',
-            range: '55% – 85%',
-            desc: 'Sink deeper into stillness with 4s inhale, 4s hold, 6s exhale parasympathetic cadence.'
-          },
-          {
-            code: 'STAGE 04',
-            title: 'Gentle Return to Baseline',
-            range: '85% – 100%',
-            desc: 'Replenish striatal dopamine reserves and gradually re-engage motor awareness.'
-          }
-        ];
-
-        const nsdrStage = `${NSDR_STAGES[nsdrStageIndex].code} // ${NSDR_STAGES[nsdrStageIndex].title.toUpperCase()}`;
-
         const waterPct = Math.min(100, Math.round(((currentDayData.waterMl || 0) / 3000) * 100));
 
-        const AUDIO_TRACKS = [
-          { id: 'pink', label: 'Pink Noise', sub: 'Balanced 1/f spectrum • Deep focus' },
-          { id: 'brown', label: 'Brown Noise', sub: 'Low-frequency warmth • Calm mind' },
-          { id: 'white', label: 'White Noise', sub: 'Uniform masking • Block distractions' },
-          { id: 'binaural', label: '40Hz Binaural', sub: 'Gamma entrainment • Cognitive lock' },
-          { id: 'nsdr', label: 'NSDR Guided', sub: 'Autonomic reset • Somatic recovery' }
-        ];
+        const totalFocusMins = (data.focusSessions || []).reduce((a, b) => a + (b.minutes || 0), 0);
+        const totalMissionsCount = telemetry.pendingMissions + telemetry.completedMissions;
+        const missionCompletionPct = totalMissionsCount > 0 ? Math.round((telemetry.completedMissions / totalMissionsCount) * 100) : 0;
+        const revisionTopicsList = data.revisionTopics || [];
+        const totalRevisionReviews = revisionTopicsList.reduce((acc, t) => acc + (t.reviews || []).length, 0);
+        const doneRevisionReviews = revisionTopicsList.reduce((acc, t) => acc + (t.reviews || []).filter((r) => r.done).length, 0);
+        const dueRevisionReviews = revisionTopicsList.reduce((acc, t) => acc + (t.reviews || []).filter((r) => !r.done && r.date <= todayKey).length, 0);
+        const revisionCompletionPct = totalRevisionReviews > 0 ? Math.round((doneRevisionReviews / totalRevisionReviews) * 100) : 0;
 
         return (
           <div className="space-y-6">
-            <BioStateHubSubNav current="bio-state" onSelect={setActiveTab} />
-            <div className="flex flex-wrap items-end justify-between gap-4">
+            <BioStateHubSubNav current="pulse" onSelect={setActiveTab} />
+            <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-4">
               <div>
                 <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                  17 // PHYSIOLOGICAL TELEMETRY &amp; ACOUSTIC NEURO-MODULATION
+                  08 // PASSIVE TELEMETRY WORKBENCH &amp; BIO-STATE PULSE
                 </div>
-                <h1 className="text-2xl font-semibold heading-tight mt-1">Bio-State &amp; NSDR Lab</h1>
+                <h1 className="text-2xl font-semibold heading-tight mt-1">Pulse</h1>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs" style={{ color: 'var(--ink-muted)' }}>ACTIVE DATE:</span>
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value || todayKey)}
-                  className="arch-input rounded-md px-2.5 py-1 text-xs font-mono"
-                />
+              <span className="font-mono text-[11px] uppercase px-2.5 py-1 rounded border" style={{ color: 'var(--ink-muted)', borderColor: 'var(--border-hairline)' }}>
+                READ-ONLY TELEMETRY &bull; {todayKey} &bull; {busStreak.currentStreak}D STREAK
+              </span>
+            </div>
+
+            <FluxStatusBar source="pulse" readOnly />
+
+            {/* 4-Column Calibrated Telemetry KPI Matrix */}
+            <div className="hairline-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 rounded-xl overflow-hidden">
+              <div className="hairline-cell p-5 relative flex flex-col justify-between">
+                <Crosshair className="absolute top-2.5 right-2.5" />
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
+                    ATTENDANCE AGGREGATE
+                  </div>
+                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
+                    {telemetry.totalClasses > 0 ? `${telemetry.avgAttendance}%` : '--%'}
+                  </div>
+                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
+                    {telemetry.totalAttended} / {telemetry.totalClasses} sessions logged
+                  </div>
+                </div>
+                <SegmentedTelemetryBar pct={telemetry.totalClasses > 0 ? telemetry.avgAttendance : 0} segments={12} />
+              </div>
+
+              <div className="hairline-cell p-5 relative flex flex-col justify-between">
+                <Crosshair className="absolute top-2.5 right-2.5" />
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
+                    STUDY VAULT &amp; 1-3-7
+                  </div>
+                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
+                    {dueRevisionReviews > 0 ? `${dueRevisionReviews} DUE` : `${doneRevisionReviews}/${totalRevisionReviews || 0}`}
+                  </div>
+                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
+                    {revisionTopicsList.length} topics &bull; {(data.problemPages || []).length} vault pages
+                  </div>
+                </div>
+                <SegmentedTelemetryBar pct={revisionCompletionPct} segments={12} />
+              </div>
+
+              <div className="hairline-cell p-5 relative flex flex-col justify-between">
+                <Crosshair className="absolute top-2.5 right-2.5" />
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
+                    ACTIVE MISSIONS
+                  </div>
+                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
+                    {telemetry.pendingMissions}
+                  </div>
+                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
+                    {telemetry.completedMissions} completed total
+                  </div>
+                </div>
+                <SegmentedTelemetryBar pct={missionCompletionPct} segments={12} />
+              </div>
+
+              <div className="hairline-cell p-5 relative flex flex-col justify-between">
+                <Crosshair className="absolute top-2.5 right-2.5" />
+                <div>
+                  <div className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
+                    DEEP WORK LOGGED
+                  </div>
+                  <div className="text-2xl sm:text-3xl font-mono font-semibold tabular-nums mt-2" style={{ color: 'var(--ink-primary)' }}>
+                    {Math.max(totalFocusMins, busQuota.totalMinutesAllTime)}m
+                  </div>
+                  <div className="font-mono text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
+                    LVL {telemetry.level} &bull; {data.profile.xp || 0} / {telemetry.nextThreshold} XP
+                  </div>
+                </div>
+                <SegmentedTelemetryBar pct={telemetry.xpProgress} segments={12} />
               </div>
             </div>
 
+            {/* Bio-State Readout: Hydration, Sleep, NSDR/Audio */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-6 arch-panel rounded-xl p-5 space-y-4">
+              <div className="lg:col-span-4 arch-panel rounded-xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    01 // HYDRATION TELEMETRY (3000 ML TARGET)
+                    HYDRATION (3000 ML)
                   </span>
                   <span className="font-mono text-xs font-semibold tabular-nums" style={{ color: waterPct >= 100 ? 'var(--status-ok)' : 'var(--ink-primary)' }}>
-                    {currentDayData.waterMl || 0} / 3000 ML ({waterPct}%)
+                    {currentDayData.waterMl || 0} ML ({waterPct}%)
                   </span>
                 </div>
-
                 <div className="w-full h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                  <div
-                    className="h-full transition-all duration-300"
-                    style={{ width: `${waterPct}%`, backgroundColor: 'var(--status-ok)' }}
-                  />
+                  <div className="h-full transition-all duration-300" style={{ width: `${waterPct}%`, backgroundColor: 'var(--status-ok)' }} />
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" onClick={() => addWater(250)} className="arch-btn-primary px-3 py-1.5 rounded-md text-xs font-mono">
-                    +250 ML
-                  </button>
-                  <button type="button" onClick={() => addWater(500)} className="arch-btn-primary px-3 py-1.5 rounded-md text-xs font-mono">
-                    +500 ML
-                  </button>
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      addWater(customWater);
-                      setCustomWater('');
-                    }}
-                    className="flex gap-1.5 flex-1 min-w-[160px]"
-                  >
-                    <input
-                      type="number"
-                      value={customWater}
-                      onChange={(e) => setCustomWater(e.target.value)}
-                      placeholder="Custom ml..."
-                      className="flex-1 arch-input rounded-md px-2.5 py-1.5 text-xs font-mono"
-                    />
-                    <button type="submit" className="arch-btn-ghost px-2.5 py-1.5 rounded-md text-xs font-mono">
-                      + Add
-                    </button>
-                  </form>
-                  <button
-                    type="button"
-                    onClick={() => updateDayData(selectedDate, { waterMl: 0 })}
-                    className="arch-btn-ghost px-2.5 py-1.5 rounded-md text-xs font-mono"
-                  >
-                    Reset
-                  </button>
-                </div>
-
-                <div className="pt-2 border-t">
-                  <div className="font-mono text-[10px] uppercase mb-2" style={{ color: 'var(--ink-muted)' }}>
-                    7-DAY HYDRATION CONTINUITY
-                  </div>
-                  <div className="grid grid-cols-7 gap-2 h-24 items-end pt-3">
-                    {last7Days.map((d) => {
-                      const pct = Math.min(100, Math.round((d.waterMl / 3000) * 100));
-                      return (
-                        <div key={d.key} className="flex flex-col items-center justify-end h-full gap-1">
-                          <span className="font-mono text-[9px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                            {d.waterMl > 0 ? `${(d.waterMl / 1000).toFixed(1)}L` : '0'}
-                          </span>
-                          <div
-                            className="w-full rounded-t transition-all"
-                            style={{
-                              height: `${Math.max(8, pct)}%`,
-                              backgroundColor: d.waterMl >= 3000 ? 'var(--status-ok)' : 'var(--accent)',
-                              opacity: d.waterMl > 0 ? 0.9 : 0.2
-                            }}
-                          />
-                          <span className="font-mono text-[10px]" style={{ color: d.key === selectedDate ? 'var(--ink-primary)' : 'var(--ink-muted)' }}>
-                            {d.label}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                <div className="grid grid-cols-7 gap-2 h-24 items-end pt-2">
+                  {last7Days.map((d) => {
+                    const pct = Math.min(100, Math.round((d.waterMl / 3000) * 100));
+                    return (
+                      <div key={d.key} className="flex flex-col items-center justify-end h-full gap-1">
+                        <span className="font-mono text-[9px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                          {d.waterMl > 0 ? `${(d.waterMl / 1000).toFixed(1)}L` : '0'}
+                        </span>
+                        <div
+                          className="w-full rounded-t"
+                          style={{
+                            height: `${Math.max(8, pct)}%`,
+                            backgroundColor: d.waterMl >= 3000 ? 'var(--status-ok)' : 'var(--accent)',
+                            opacity: d.waterMl > 0 ? 0.9 : 0.2
+                          }}
+                        />
+                        <span className="font-mono text-[10px]" style={{ color: d.key === todayKey ? 'var(--ink-primary)' : 'var(--ink-muted)' }}>
+                          {d.label}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="lg:col-span-6 arch-panel rounded-xl p-5 space-y-4">
+              <div className="lg:col-span-4 arch-panel rounded-xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    02 // SLEEP ARCHITECTURE (8.0H TARGET)
+                    SLEEP ARCHITECTURE
                   </span>
                   <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
                     7D AVG: <strong>{avgSleep}H</strong>
                   </span>
                 </div>
-
-                <div
-                  className="p-3 rounded-lg border flex items-center justify-between font-mono text-xs tabular-nums"
-                  style={{ backgroundColor: 'var(--bg-canvas)' }}
-                >
-                  <span>SLEEP DEBT VS 8H TARGET (7D):</span>
+                <div className="p-2.5 rounded-lg border flex items-center justify-between font-mono text-[11px] tabular-nums" style={{ backgroundColor: 'var(--bg-canvas)' }}>
+                  <span>7D SLEEP DEBT (8H TARGET):</span>
                   <span style={{ color: sleepDebt7d > 4 ? 'var(--status-warn)' : 'var(--status-ok)' }}>
-                    {sleepDebt7d > 0 ? `${sleepDebt7d} HRS DEBT` : 'ZERO DEBT (SURPLUS)'}
+                    {sleepDebt7d > 0 ? `${sleepDebt7d} HRS` : 'SURPLUS'}
                   </span>
                 </div>
-
-                <form onSubmit={saveSleep} className="flex gap-2">
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    max="24"
-                    value={sleepInput}
-                    onChange={(e) => setSleepInput(e.target.value)}
-                    placeholder={`Hours slept on ${selectedDate} (logged: ${currentDayData.sleepHrs || 0}h)...`}
-                    className="flex-1 arch-input rounded-md px-3 py-1.5 text-xs font-mono"
-                  />
-                  <button type="submit" className="arch-btn-primary px-4 py-1.5 rounded-md text-xs font-mono">
-                    Log Sleep
-                  </button>
-                </form>
-
-                <div className="pt-2 border-t">
-                  <div className="font-mono text-[10px] uppercase mb-2" style={{ color: 'var(--ink-muted)' }}>
-                    7-DAY SLEEP DURATION
-                  </div>
-                  <div className="grid grid-cols-7 gap-2 h-24 items-end pt-3">
-                    {last7Days.map((d) => {
-                      const pct = Math.min(100, Math.round((d.sleepHrs / 10) * 100));
-                      return (
-                        <div key={d.key} className="flex flex-col items-center justify-end h-full gap-1">
-                          <span className="font-mono text-[9px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                            {d.sleepHrs}h
-                          </span>
-                          <div
-                            className="w-full rounded-t transition-all"
-                            style={{
-                              height: `${Math.max(8, pct)}%`,
-                              backgroundColor: d.sleepHrs >= 7.5 ? 'var(--status-ok)' : d.sleepHrs > 0 ? 'var(--status-warn)' : 'var(--accent)',
-                              opacity: d.sleepHrs > 0 ? 0.9 : 0.2
-                            }}
-                          />
-                          <span className="font-mono text-[10px]" style={{ color: d.key === selectedDate ? 'var(--ink-primary)' : 'var(--ink-muted)' }}>
-                            {d.label}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="arch-panel rounded-xl p-5 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <span className="font-mono text-[11px] uppercase tracking-wider block" style={{ color: 'var(--ink-muted)' }}>
-                    03 // NSDR SOMATIC RECOVERY &amp; SYNTHESIZED FOCUS AUDIO CONSOLE
-                  </span>
-                  <span className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
-                    Zero-latency Web Audio synthesis paired with guided 4-4-6 parasympathetic NSDR breathing and stage progression.
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-[11px] uppercase px-2.5 py-1 rounded border" style={{ color: (isPlaying || nsdrRunning) ? 'var(--status-ok)' : 'var(--ink-muted)' }}>
-                    {nsdrRunning ? 'NSDR SESSION ACTIVE' : isPlaying ? `PLAYING: ${audioPrefs.track.toUpperCase()}` : 'GENERATOR STANDBY'}
-                  </span>
-                  <div className="flex items-end gap-1 h-4">
-                    {[45, 90, 60, 100, 50, 80, 65, 95].map((h, i) => (
-                      <span
-                        key={i}
-                        className={`w-1 rounded-sm transition-all ${(isPlaying || nsdrRunning) ? 'animate-pulse' : ''}`}
-                        style={{
-                          height: (isPlaying || nsdrRunning) ? `${h}%` : '20%',
-                          backgroundColor: (isPlaying || nsdrRunning) ? 'var(--status-ok)' : 'var(--ink-muted)'
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div className="lg:col-span-6 p-4 rounded-xl border space-y-4 flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                        ACOUSTIC WAVEFORM &amp; ENTRAINMENT CHANNELS
-                      </span>
-                      <span className="font-mono text-[10px]" style={{ color: 'var(--ink-secondary)' }}>
-                        WEB AUDIO ENGINE
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {AUDIO_TRACKS.map((t) => {
-                        const active = audioPrefs.track === t.id;
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => {
-                              updateAudioPrefs({ track: t.id });
-                              if (isPlaying) startAudio(t.id);
-                            }}
-                            className={`p-3 rounded-lg border text-left transition flex flex-col justify-between gap-1 ${
-                              active ? 'arch-btn-primary' : 'arch-btn-ghost'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between w-full">
-                              <span className="font-mono text-xs font-semibold">{t.label}</span>
-                              {active && <span className="font-mono text-[9px] uppercase px-1.5 py-0.5 rounded border">ACTIVE</span>}
-                            </div>
-                            <span className="text-[11px] opacity-80">{t.sub}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="space-y-4 pt-3 border-t">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => (isPlaying ? stopAudio() : startAudio(audioPrefs.track))}
-                        className="arch-btn-primary px-4 py-2 rounded-md text-xs font-mono inline-flex items-center gap-2"
-                      >
-                        <Icon name={isPlaying ? 'pause' : 'play'} size={14} />
-                        <span>{isPlaying ? 'STOP GENERATOR' : 'PLAY AUDIO CHANNEL'}</span>
-                      </button>
-
-                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
-                        <span style={{ color: 'var(--ink-muted)' }}>SLEEP TIMER:</span>
-                        {[15, 30, 45, 60, 90].map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => {
-                              updateAudioPrefs({ timerMin: m });
-                              setSleepTimerSec(m * 60);
-                            }}
-                            className={`px-2 py-0.5 rounded text-[10px] ${
-                              audioPrefs.timerMin === m ? 'arch-btn-primary' : 'arch-btn-ghost'
-                            }`}
-                          >
-                            {m}m
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between font-mono text-[11px]">
-                        <span style={{ color: 'var(--ink-muted)' }}>OUTPUT GAIN</span>
-                        <span>
-                          {Math.round((Number(audioPrefs.volume) ?? 0.4) * 100)}%
-                          {isPlaying && sleepTimerSec > 0 ? ` • AUTO-OFF IN ${Math.ceil(sleepTimerSec / 60)}M` : ''}
+                <div className="grid grid-cols-7 gap-2 h-24 items-end pt-2">
+                  {last7Days.map((d) => {
+                    const pct = Math.min(100, Math.round((d.sleepHrs / 10) * 100));
+                    return (
+                      <div key={d.key} className="flex flex-col items-center justify-end h-full gap-1">
+                        <span className="font-mono text-[9px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                          {d.sleepHrs}h
+                        </span>
+                        <div
+                          className="w-full rounded-t"
+                          style={{
+                            height: `${Math.max(8, pct)}%`,
+                            backgroundColor: d.sleepHrs >= 7.5 ? 'var(--status-ok)' : d.sleepHrs > 0 ? 'var(--status-warn)' : 'var(--accent)',
+                            opacity: d.sleepHrs > 0 ? 0.9 : 0.2
+                          }}
+                        />
+                        <span className="font-mono text-[10px]" style={{ color: d.key === todayKey ? 'var(--ink-primary)' : 'var(--ink-muted)' }}>
+                          {d.label}
                         </span>
                       </div>
-                      <input
-                        type="range"
-                        min="0"
-                        max="1"
-                        step="0.02"
-                        value={audioPrefs.volume ?? 0.4}
-                        onChange={(e) => updateAudioPrefs({ volume: Number(e.target.value) })}
-                        className="w-full cursor-pointer"
-                      />
-                    </div>
-                  </div>
+                    );
+                  })}
                 </div>
+              </div>
 
-                <div className="lg:col-span-6 p-4 rounded-xl border space-y-4 flex flex-col justify-between" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-mono text-[10px] uppercase tracking-wider block" style={{ color: 'var(--ink-muted)' }}>
-                        GUIDED NSDR PROTOCOL (NON-SLEEP DEEP REST)
-                      </span>
-                      <span className="font-mono text-xs font-semibold" style={{ color: 'var(--status-ok)' }}>
-                        {nsdrStage}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {[5, 10, 15, 20, 30].map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => {
-                            stopAudio();
-                            updateAudioPrefs({ nsdrDuration: m, track: 'nsdr' });
-                            setNsdrSecLeft(m * 60);
-                          }}
-                          className={`px-2 py-1 rounded text-[10px] font-mono ${
-                            (audioPrefs.nsdrDuration || 10) === m ? 'arch-btn-primary' : 'arch-btn-ghost'
-                          }`}
-                        >
-                          {m}M
-                        </button>
-                      ))}
-                    </div>
+              <div className="lg:col-span-4 arch-panel rounded-xl p-5 space-y-4 flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
+                    NSDR &amp; AUDIO STATUS
+                  </span>
+                  <span className="font-mono text-[10px] uppercase px-2 py-0.5 rounded border" style={{ color: (isPlaying || nsdrRunning) ? 'var(--status-ok)' : 'var(--ink-muted)' }}>
+                    {nsdrRunning ? 'NSDR ACTIVE' : isPlaying ? audioPrefs.track.toUpperCase() : 'STANDBY'}
+                  </span>
+                </div>
+                <div className="p-4 rounded-xl border arch-dot-matrix text-center space-y-1.5" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+                  <div className="font-mono text-2xl font-semibold tabular-nums">
+                    {String(Math.floor(nsdrSecLeft / 60)).padStart(2, '0')}:{String(nsdrSecLeft % 60).padStart(2, '0')}
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center py-2">
-                    <div className="sm:col-span-5 flex flex-col items-center justify-center py-2">
-                      <div
-                        className="w-32 h-32 rounded-full border-2 flex flex-col items-center justify-center transition-all duration-1000"
-                        style={{
-                          borderColor: 'var(--status-ok)',
-                          boxShadow: nsdrRunning ? '0 0 24px rgba(16, 185, 129, 0.2)' : 'none',
-                          transform:
-                            !nsdrRunning
-                              ? 'scale(1)'
-                              : breathTick < 4
-                              ? 'scale(1.14)'
-                              : breathTick < 8
-                              ? 'scale(1.14)'
-                              : 'scale(0.9)'
-                        }}
-                      >
-                        <div className="font-mono text-xl font-semibold tabular-nums">
-                          {String(Math.floor(nsdrSecLeft / 60)).padStart(2, '0')}:{String(nsdrSecLeft % 60).padStart(2, '0')}
-                        </div>
-                        <div className="font-mono text-[10px] mt-0.5" style={{ color: 'var(--status-ok)' }}>
-                          {nsdrRunning ? breathPhase : 'READY (4-4-6)'}
-                        </div>
-                        <div className="font-mono text-[9px] mt-0.5" style={{ color: 'var(--ink-muted)' }}>
-                          {nsdrPct}% COMPLETE
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="sm:col-span-7 space-y-2">
-                      {NSDR_STAGES.map((stg, idx) => {
-                        const isCurrent = idx === nsdrStageIndex;
-                        const isDone = idx < nsdrStageIndex;
-                        return (
-                          <div
-                            key={stg.code}
-                            className="p-2.5 rounded-lg border transition-all"
-                            style={{
-                              borderColor: isCurrent ? 'var(--status-ok)' : 'var(--border-subtle)',
-                              backgroundColor: isCurrent ? 'var(--bg-elevated)' : 'transparent',
-                              opacity: isDone ? 0.65 : 1
-                            }}
-                          >
-                            <div className="flex items-center justify-between font-mono text-[10px]">
-                              <span style={{ color: isCurrent ? 'var(--status-ok)' : 'var(--ink-muted)' }}>
-                                {stg.code} // {stg.title.toUpperCase()}
-                              </span>
-                              <span style={{ color: 'var(--ink-muted)' }}>{stg.range}</span>
-                            </div>
-                            <p className="text-[11px] mt-0.5 leading-snug" style={{ color: 'var(--ink-secondary)' }}>
-                              {stg.desc}
-                            </p>
-                          </div>
-                        );
-                      })}
-                    </div>
+                  <div className="font-mono text-[10px]" style={{ color: 'var(--status-ok)' }}>
+                    {nsdrRunning ? breathPhase : 'CADENCE: 4S-4S-6S'}
                   </div>
-
-                  <div className="space-y-3 pt-2 border-t">
-                    <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                      <div
-                        className="h-full transition-all duration-500"
-                        style={{ width: `${nsdrPct}%`, backgroundColor: 'var(--status-ok)' }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-                        CADENCE: 4S INHALE • 4S HOLD • 6S EXHALE
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (audioPrefs.track !== 'nsdr') {
-                              updateAudioPrefs({ track: 'nsdr' });
-                            }
-                            toggleNsdr();
-                          }}
-                          className="arch-btn-primary px-4 py-1.5 rounded-md text-xs font-mono inline-flex items-center gap-1.5"
-                        >
-                          <Icon name={nsdrRunning ? 'pause' : 'play'} size={13} />
-                          <span>{nsdrRunning ? 'Pause NSDR' : 'Start NSDR Session'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            stopAudio();
-                            setNsdrSecLeft((audioPrefs.nsdrDuration || 10) * 60);
-                          }}
-                          className="arch-btn-ghost px-3 py-1.5 rounded-md text-xs font-mono"
-                        >
-                          Reset
-                        </button>
-                      </div>
-                    </div>
+                  <div className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
+                    CHANNEL: {String(audioPrefs.track || 'pink').toUpperCase()} &bull; {nsdrPct}% NSDR
                   </div>
                 </div>
               </div>
             </div>
+
+            <TaskCompletionTrends
+              tasks={data.tasks}
+              dayflowTasks={dfState.tasks || []}
+              dayflowSubmissions={dfState.submissions || []}
+              focusSessions={data.focusSessions || []}
+              referenceDate={todayKey}
+            />
           </div>
         );
       };
 
-      // VIEW 18: EXECUTIVE FUNCTION & DECISION MATRIX
-      const ExecutiveView = () => {
+      // TODAY HUB SUB-PANEL: EXECUTIVE LAB & DECISION MATRIX (Morning, Night, 2x2 Matrix)
+      const ExecutiveLabPanel = () => {
         const { data, setData, notify, awardXP } = useContext(NexoraContext);
 
         const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -9223,9 +7612,9 @@ const NexoraContext = createContext(null);
           <div className="space-y-6">
             <div>
               <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                18 // AUTONOMIC LAUNCH CHECKLIST &amp; STRATEGIC TRIAGE
+                01B // TODAY HUB &bull; EXECUTIVE LAB
               </div>
-              <h1 className="text-2xl font-semibold heading-tight mt-1">Executive Function &amp; Decision Matrix</h1>
+              <h2 className="text-xl font-semibold heading-tight mt-1">Executive Lab &amp; Decision Matrix</h2>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -9470,474 +7859,34 @@ const NexoraContext = createContext(null);
         );
       };
 
-      // VIEW 19: TRAJECTORY & ROADMAP ARCHITECT
-      const TrajectoryView = () => {
-        const { data, setData, notify, awardXP } = useContext(NexoraContext);
-
-        const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const today = new Date();
-        const todayKey = ymd(today);
-
-        const growthMetrics = data.growthMetrics || [];
-        const roadmaps = data.roadmaps || [];
-
-        const [mName, setMName] = useState('');
-        const [mUnit, setMUnit] = useState('pts');
-        const [mBaseVal, setMBaseVal] = useState('');
-        const [mBaseDate, setMBaseDate] = useState(todayKey);
-        const [checkInVals, setCheckInVals] = useState({});
-
-        const [selectedRoadmapId, setSelectedRoadmapId] = useState(() => roadmaps[0]?.id || '');
-        const [newRoadmapTitle, setNewRoadmapTitle] = useState('');
-        const [msTitle, setMsTitle] = useState('');
-        const [msDate, setMsDate] = useState(todayKey);
-        const [msStatus, setMsStatus] = useState('Planned');
-
-        const activeRoadmap = roadmaps.find((r) => r.id === selectedRoadmapId) || roadmaps[0] || null;
-
-        const addMetric = (e) => {
-          e.preventDefault();
-          if (!mName.trim()) return;
-          const baseNum = Number(mBaseVal) || 0;
-          const newM = {
-            id: 'gm-' + Date.now(),
-            name: mName.trim(),
-            unit: mUnit.trim() || 'units',
-            baselineValue: baseNum,
-            baselineDate: mBaseDate || todayKey,
-            points: [{ date: mBaseDate || todayKey, value: baseNum }]
-          };
-          setData((prev) => ({
-            ...prev,
-            growthMetrics: [...(prev.growthMetrics || []), newM]
-          }));
-          setMName('');
-          setMBaseVal('');
-          notify('Growth metric initialized');
-        };
-
-        const logMetricCheckIn = (metricId) => {
-          const raw = checkInVals[metricId];
-          if (raw === undefined || raw === '') return;
-          const val = Number(raw);
-          setData((prev) => ({
-            ...prev,
-            growthMetrics: (prev.growthMetrics || []).map((m) =>
-              m.id === metricId
-                ? { ...m, points: [...(m.points || []), { date: todayKey, value: val }] }
-                : m
-            )
-          }));
-          setCheckInVals((prev) => ({ ...prev, [metricId]: '' }));
-          awardXP(10, 'Logged metric trajectory check-in');
-        };
-
-        const deleteMetric = (id) => {
-          setData((prev) => ({
-            ...prev,
-            growthMetrics: (prev.growthMetrics || []).filter((m) => m.id !== id)
-          }));
-        };
-
-        const addRoadmap = (e) => {
-          e.preventDefault();
-          if (!newRoadmapTitle.trim()) return;
-          const nr = {
-            id: 'rm-' + Date.now(),
-            title: newRoadmapTitle.trim(),
-            milestones: []
-          };
-          setData((prev) => ({
-            ...prev,
-            roadmaps: [...(prev.roadmaps || []), nr]
-          }));
-          setSelectedRoadmapId(nr.id);
-          setNewRoadmapTitle('');
-          notify('Roadmap created');
-        };
-
-        const addMilestone = (e) => {
-          e.preventDefault();
-          if (!activeRoadmap || !msTitle.trim()) return;
-          const nms = {
-            id: 'ms-' + Date.now(),
-            title: msTitle.trim(),
-            targetDate: msDate || todayKey,
-            status: msStatus
-          };
-          setData((prev) => ({
-            ...prev,
-            roadmaps: (prev.roadmaps || []).map((r) =>
-              r.id === activeRoadmap.id
-                ? { ...r, milestones: [...(r.milestones || []), nms] }
-                : r
-            )
-          }));
-          setMsTitle('');
-          notify('Milestone added to roadmap');
-        };
-
-        const updateMilestoneStatus = (roadmapId, msId, nextStatus) => {
-          setData((prev) => ({
-            ...prev,
-            roadmaps: (prev.roadmaps || []).map((r) =>
-              r.id === roadmapId
-                ? {
-                    ...r,
-                    milestones: (r.milestones || []).map((m) =>
-                      m.id === msId ? { ...m, status: nextStatus } : m
-                    )
-                  }
-                : r
-            )
-          }));
-          if (nextStatus === 'Done') {
-            awardXP(30, 'Completed Roadmap Milestone');
-          }
-        };
-
-        const deleteMilestone = (roadmapId, msId) => {
-          setData((prev) => ({
-            ...prev,
-            roadmaps: (prev.roadmaps || []).map((r) =>
-              r.id === roadmapId
-                ? { ...r, milestones: (r.milestones || []).filter((m) => m.id !== msId) }
-                : r
-            )
-          }));
-        };
-
-        const sortedMilestones = useMemo(() => {
-          if (!activeRoadmap) return [];
-          return [...(activeRoadmap.milestones || [])].sort((a, b) =>
-            (a.targetDate || '').localeCompare(b.targetDate || '')
-          );
-        }, [activeRoadmap]);
-
-        return (
-          <div className="space-y-6">
-            <div>
-              <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                19 // BASELINE DELTA CHARTS &amp; MILESTONE CHRONOLOGY
-              </div>
-              <h1 className="text-2xl font-semibold heading-tight mt-1">Trajectory &amp; Roadmap Architect</h1>
-            </div>
-
-            <div className="arch-panel rounded-xl p-5 space-y-4">
-              <span className="font-mono text-[11px] uppercase tracking-wider block" style={{ color: 'var(--ink-muted)' }}>
-                01 // GROWTH TRAJECTORY GRAPHS (BASELINE &rarr; NOW)
-              </span>
-
-              <form onSubmit={addMetric} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                <input
-                  value={mName}
-                  onChange={(e) => setMName(e.target.value)}
-                  placeholder="Metric name (e.g., DSA Problems Solved, Focus Hours)..."
-                  className="sm:col-span-4 arch-input rounded-md px-3 py-2 text-xs"
-                />
-                <input
-                  type="number"
-                  step="any"
-                  value={mBaseVal}
-                  onChange={(e) => setMBaseVal(e.target.value)}
-                  placeholder="Baseline value (start)"
-                  className="sm:col-span-2 arch-input rounded-md px-3 py-2 text-xs font-mono"
-                />
-                <input
-                  value={mUnit}
-                  onChange={(e) => setMUnit(e.target.value)}
-                  placeholder="Unit (e.g. probs, hrs)"
-                  className="sm:col-span-2 arch-input rounded-md px-3 py-2 text-xs font-mono"
-                />
-                <input
-                  type="date"
-                  value={mBaseDate}
-                  onChange={(e) => setMBaseDate(e.target.value)}
-                  className="sm:col-span-2 arch-input rounded-md px-2.5 py-2 text-xs font-mono"
-                />
-                <button type="submit" className="sm:col-span-2 arch-btn-primary rounded-md py-2 text-xs font-mono">
-                  + Track Metric
-                </button>
-              </form>
-
-              {growthMetrics.length === 0 ? (
-                <EmptyState
-                  code="TRAJECTORY.GRAPH // 0_METRICS"
-                  title="No growth metrics tracked yet"
-                  subtitle="Define a metric with its starting baseline above, then log check-in values over time to render your SVG trajectory chart."
-                />
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {growthMetrics.map((m) => {
-                    const pts = m.points && m.points.length > 0 ? m.points : [{ date: m.baselineDate, value: m.baselineValue }];
-                    const startVal = Number(m.baselineValue) || 0;
-                    const nowVal = Number(pts[pts.length - 1].value) || 0;
-                    const delta = +(nowVal - startVal).toFixed(2);
-                    const deltaSign = delta >= 0 ? `+${delta}` : `${delta}`;
-
-                    const vals = pts.map((p) => Number(p.value) || 0);
-                    const minV = Math.min(startVal, ...vals);
-                    const maxV = Math.max(startVal + 1, ...vals);
-                    const span = Math.max(1, maxV - minV);
-
-                    const toX = (i) => (pts.length === 1 ? 150 : 20 + (i / (pts.length - 1)) * 260);
-                    const toY = (v) => 100 - ((v - minV) / span) * 75;
-                    const polyPoints = pts.map((p, i) => `${toX(i)},${toY(Number(p.value) || 0)}`).join(' ');
-                    const baseY = toY(startVal);
-
-                    return (
-                      <div key={m.id} className="p-4 rounded-xl border space-y-3" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <span className="font-mono text-[10px] uppercase" style={{ color: 'var(--ink-muted)' }}>
-                              BASELINE ({m.baselineDate})
-                            </span>
-                            <h3 className="text-sm font-semibold">{m.name}</h3>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs px-2 py-0.5 rounded border tabular-nums" style={{ color: 'var(--status-ok)' }}>
-                              Started {startVal} &rarr; Now {nowVal} ({deltaSign} {m.unit})
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => deleteMetric(m.id)}
-                              className="arch-btn-ghost p-1 rounded"
-                            >
-                              <Icon name="trash" size={12} />
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="rounded-lg border p-2" style={{ backgroundColor: 'var(--bg-surface)' }}>
-                          <svg viewBox="0 0 300 115" className="w-full h-28 overflow-visible">
-                            <line
-                              x1="15"
-                              y1={baseY}
-                              x2="285"
-                              y2={baseY}
-                              stroke="var(--ink-muted)"
-                              strokeDasharray="3 3"
-                              strokeWidth="1"
-                            />
-                            <text x="18" y={Math.max(12, baseY - 4)} fill="var(--ink-muted)" fontSize="8" fontFamily="JetBrains Mono, monospace">
-                              BASELINE: {startVal}
-                            </text>
-                            {pts.length > 1 && (
-                              <polyline
-                                fill="none"
-                                stroke="var(--status-ok)"
-                                strokeWidth="2"
-                                points={polyPoints}
-                              />
-                            )}
-                            {pts.map((p, idx) => (
-                              <circle
-                                key={idx}
-                                cx={toX(idx)}
-                                cy={toY(Number(p.value) || 0)}
-                                r="3.5"
-                                fill="var(--status-ok)"
-                              />
-                            ))}
-                          </svg>
-                        </div>
-
-                        <div className="flex gap-2">
-                          <input
-                            type="number"
-                            step="any"
-                            value={checkInVals[m.id] ?? ''}
-                            onChange={(e) => setCheckInVals((prev) => ({ ...prev, [m.id]: e.target.value }))}
-                            placeholder={`Current ${m.unit} value...`}
-                            className="flex-1 arch-input rounded-md px-2.5 py-1 text-xs font-mono"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => logMetricCheckIn(m.id)}
-                            className="arch-btn-primary px-3 py-1 rounded-md text-xs font-mono"
-                          >
-                            + Check-In Now
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="arch-panel rounded-xl p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                  02 // MULTI-ROADMAP TIMELINE ARCHITECT
-                </span>
-
-                <form onSubmit={addRoadmap} className="flex gap-2">
-                  <input
-                    value={newRoadmapTitle}
-                    onChange={(e) => setNewRoadmapTitle(e.target.value)}
-                    placeholder="New roadmap (e.g., AI/ML Mastery)..."
-                    className="arch-input rounded-md px-3 py-1 text-xs"
-                  />
-                  <button type="submit" className="arch-btn-primary px-3 py-1 rounded-md text-xs font-mono">
-                    + Roadmap
-                  </button>
-                </form>
-              </div>
-
-              {roadmaps.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {roadmaps.map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      onClick={() => setSelectedRoadmapId(r.id)}
-                      className={`px-3 py-1 rounded-md text-xs font-mono ${
-                        activeRoadmap?.id === r.id ? 'arch-btn-primary' : 'arch-btn-ghost'
-                      }`}
-                    >
-                      {r.title} ({(r.milestones || []).length})
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {!activeRoadmap ? (
-                <EmptyState
-                  code="ROADMAP.TIMELINE // 0_ROADMAPS"
-                  title="No roadmaps initialized"
-                  subtitle="Create your first roadmap above (e.g., AI/ML Mastery or College Year 1), then add chronological milestones."
-                />
-              ) : (
-                <div className="space-y-4">
-                  <form onSubmit={addMilestone} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                    <input
-                      value={msTitle}
-                      onChange={(e) => setMsTitle(e.target.value)}
-                      placeholder={`Add milestone to ${activeRoadmap.title}...`}
-                      className="sm:col-span-5 arch-input rounded-md px-3 py-1.5 text-xs"
-                    />
-                    <input
-                      type="date"
-                      value={msDate}
-                      onChange={(e) => setMsDate(e.target.value)}
-                      className="sm:col-span-3 arch-input rounded-md px-2.5 py-1.5 text-xs font-mono"
-                    />
-                    <select
-                      value={msStatus}
-                      onChange={(e) => setMsStatus(e.target.value)}
-                      className="sm:col-span-2 arch-input rounded-md px-2 py-1.5 text-xs font-mono"
-                    >
-                      <option value="Planned">Planned</option>
-                      <option value="In progress">In progress</option>
-                      <option value="Done">Done</option>
-                    </select>
-                    <button type="submit" className="sm:col-span-2 arch-btn-primary rounded-md py-1.5 text-xs font-mono">
-                      + Milestone
-                    </button>
-                  </form>
-
-                  {sortedMilestones.length === 0 ? (
-                    <div className="py-6 text-center border border-dashed rounded-lg font-mono text-xs" style={{ color: 'var(--ink-muted)' }}>
-                      NO MILESTONES IN THIS ROADMAP YET
-                    </div>
-                  ) : (
-                    <div className="border-l-2 pl-4 space-y-3 ml-2">
-                      {sortedMilestones.map((ms) => {
-                        const targetD = new Date((ms.targetDate || todayKey) + 'T00:00:00');
-                        const startD = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-                        const daysLeft = Math.round((targetD - startD) / 86400000);
-
-                        return (
-                          <div
-                            key={ms.id}
-                            className="p-3.5 rounded-lg border flex flex-wrap items-center justify-between gap-3"
-                            style={{
-                              backgroundColor: 'var(--bg-canvas)',
-                              borderColor: ms.status === 'Done' ? 'var(--status-ok)' : 'var(--border-hairline)'
-                            }}
-                          >
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                                  {ms.targetDate}
-                                </span>
-                                <span
-                                  className="font-mono text-[10px] px-1.5 py-0.2 rounded border tabular-nums"
-                                  style={{
-                                    color:
-                                      ms.status === 'Done'
-                                        ? 'var(--status-ok)'
-                                        : daysLeft < 0
-                                        ? 'var(--status-warn)'
-                                        : 'var(--ink-secondary)'
-                                  }}
-                                >
-                                  {ms.status === 'Done'
-                                    ? 'COMPLETED'
-                                    : daysLeft >= 0
-                                    ? `${daysLeft}D LEFT`
-                                    : `${Math.abs(daysLeft)}D OVERDUE`}
-                                </span>
-                              </div>
-                              <div className={`text-xs font-semibold mt-1 ${ms.status === 'Done' ? 'line-through opacity-60' : ''}`}>
-                                {ms.title}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5">
-                              {['Planned', 'In progress', 'Done'].map((st) => (
-                                <button
-                                  key={st}
-                                  type="button"
-                                  onClick={() => updateMilestoneStatus(activeRoadmap.id, ms.id, st)}
-                                  className={`px-2 py-1 rounded text-[10px] font-mono ${
-                                    ms.status === st ? 'arch-btn-primary' : 'arch-btn-ghost'
-                                  }`}
-                                >
-                                  {st}
-                                </button>
-                              ))}
-                              <button
-                                type="button"
-                                onClick={() => deleteMilestone(activeRoadmap.id, ms.id)}
-                                className="arch-btn-ghost p-1 rounded"
-                              >
-                                <Icon name="trash" size={12} />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      };
-
-      // VIEW 20: FOCUS DISCIPLINE (Deep-Work Quota, Distraction Audit & Shutdown)
-      const FocusDisciplineView = () => {
-        const { data, setData, notify, awardXP } = useContext(NexoraContext);
+      // VIEW 20: FOCUS & BLOCKIT LOCK (Pomodoro Focus Engine + Blockit Lock + Deep-Work Quota)
+      const FocusBlockitView = () => {
+        const { awardXP, blockitLocked, data, focusLabel, focusMinutes, notify, secondsLeft, setBlockitLocked, setData, setFocusLabel, setFocusMinutes, setSecondsLeft, setTimerRunning, timerRunning } = useContext(NexoraContext);
 
         const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         const today = new Date();
         const todayKey = ymd(today);
 
         const focusSessions = data.focusSessions || [];
-        const distractionLog = data.distractionLog || [];
-        const shutdownDays = data.shutdownDays || {};
         const focusGoalHrs = Number(data.focusGoalHrs) || 10;
 
-        const [app, setApp] = useState('');
-        const [minutes, setMinutes] = useState('');
-        const [trigger, setTrigger] = useState('Boredom');
-        const [avoiding, setAvoiding] = useState('');
+        const [busQuota, setBusQuota] = useState(() => fluxBus.getDeepWorkQuota());
+        const [busStreak, setBusStreak] = useState(() => fluxBus.getTelemetryStreaks());
 
-        const [urgeRunning, setUrgeRunning] = useState(false);
-        const [urgeSecLeft, setUrgeSecLeft] = useState(600);
+        useEffect(() => {
+          const refreshBus = () => {
+            setBusQuota(fluxBus.getDeepWorkQuota());
+            setBusStreak(fluxBus.getTelemetryStreaks());
+          };
+          const offQuota = fluxBus.on(FLUX_EVENTS.DEEP_WORK_UPDATED, refreshBus);
+          const offStreak = fluxBus.on(FLUX_EVENTS.STREAK_UPDATED, refreshBus);
+          const offReset = fluxBus.on(FLUX_EVENTS.STATE_RESET, refreshBus);
+          return () => {
+            offQuota();
+            offStreak();
+            offReset();
+          };
+        }, []);
 
         const weekDays = useMemo(() => {
           const diffToMon = (today.getDay() + 6) % 7;
@@ -9969,152 +7918,36 @@ const NexoraContext = createContext(null);
           setData((prev) => ({ ...prev, focusGoalHrs: num }));
         };
 
-        const addDistraction = (e) => {
+        const [blockitInput, setBlockitInput] = useState('');
+        const blockitSites = Array.isArray(data.blockitSites) && data.blockitSites.length > 0
+          ? data.blockitSites
+          : ['youtube.com', 'instagram.com', 'x.com', 'reddit.com'];
+
+        const addBlockitSite = (e) => {
           e.preventDefault();
-          if (!app.trim()) return;
-          playTactileClick(data.profile.soundEnabled, 880, 12);
-          const entry = {
-            id: 'dist-' + Date.now(),
-            app: app.trim(),
-            minutes: Math.max(1, Number(minutes) || 5),
-            trigger,
-            avoiding: avoiding.trim() || 'Unspecified task',
-            date: todayKey
-          };
-          setData((prev) => ({
-            ...prev,
-            distractionLog: [entry, ...(prev.distractionLog || [])]
-          }));
-          setApp('');
-          setMinutes('');
-          setAvoiding('');
-          notify('Distraction logged');
+          const clean = blockitInput.trim().toLowerCase();
+          if (!clean) return;
+          if (!blockitSites.includes(clean)) {
+            setData((prev) => ({ ...prev, blockitSites: [...blockitSites, clean] }));
+            notify(`Added "${clean}" to Blockit Lock`);
+          }
+          setBlockitInput('');
         };
 
-        const deleteDistraction = (id) => {
-          playTactileClick(data.profile.soundEnabled, 880, 12);
+        const removeBlockitSite = (site) => {
           setData((prev) => ({
             ...prev,
-            distractionLog: (prev.distractionLog || []).filter((item) => item.id !== id)
+            blockitSites: blockitSites.filter((s) => s !== site)
           }));
         };
 
-        const weekDistractionMin = useMemo(
-          () =>
-            distractionLog
-              .filter((d) => d.date >= weekStartKey && d.date <= weekEndKey)
-              .reduce((sum, d) => sum + (Number(d.minutes) || 0), 0),
-          [distractionLog, weekStartKey, weekEndKey]
-        );
-
-        const topTriggers = useMemo(() => {
-          const counts = {};
-          distractionLog
-            .filter((d) => d.date >= weekStartKey && d.date <= weekEndKey)
-            .forEach((d) => {
-              counts[d.trigger] = (counts[d.trigger] || 0) + 1;
-            });
-          return Object.entries(counts)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 3);
-        }, [distractionLog, weekStartKey, weekEndKey]);
-
-        useEffect(() => {
-          if (!urgeRunning) return;
-          if (urgeSecLeft <= 0) {
-            setUrgeRunning(false);
-            setUrgeSecLeft(600);
-            playTactileClick(data.profile.soundEnabled, 880, 12);
-            const todayRec = (data.shutdownDays || {})[todayKey] || {};
-            if (!todayRec.urgeXpAwarded) {
-              setData((d) => ({
-                ...d,
-                shutdownDays: {
-                  ...(d.shutdownDays || {}),
-                  [todayKey]: { ...((d.shutdownDays || {})[todayKey] || {}), urgeXpAwarded: true }
-                }
-              }));
-              awardXP(10, 'Completed 10-minute Urge Delay');
-            } else {
-              notify('10-minute urge delay complete');
-            }
-            return;
-          }
-          const timerId = setTimeout(() => {
-            setUrgeSecLeft((prev) => prev - 1);
-          }, 1000);
-          return () => clearTimeout(timerId);
-        }, [urgeRunning, urgeSecLeft, todayKey, data.profile.soundEnabled, data.shutdownDays, awardXP, notify, setData]);
-
-        const SHUTDOWN_STEPS = [
-          { id: 'rev', label: 'Review tasks' },
-          { id: 'plan', label: 'Plan tomorrow' },
-          { id: 'phone', label: 'Phone out of reach' },
-          { id: 'say', label: 'Say "shutdown complete"' }
-        ];
-
-        const todayShutdown = shutdownDays[todayKey] || {};
-        const isShutdownComplete = (dayObj) =>
-          !!(dayObj && dayObj.rev && dayObj.plan && dayObj.phone && dayObj.say);
-
-        const toggleShutdownStep = (stepId) => {
-          playTactileClick(data.profile.soundEnabled, 880, 12);
-          const current = shutdownDays[todayKey] || {};
-          const nextVal = !current[stepId];
-          const updatedDay = { ...current, [stepId]: nextVal };
-          const nowAllDone = isShutdownComplete(updatedDay);
-
-          if (nowAllDone && !updatedDay.xpAwarded) {
-            updatedDay.xpAwarded = true;
-            awardXP(20, 'Completed Daily Shutdown Ritual');
-          }
-
-          setData((prev) => ({
-            ...prev,
-            shutdownDays: {
-              ...(prev.shutdownDays || {}),
-              [todayKey]: updatedDay
-            }
-          }));
-        };
-
-        const shutdownStreak = useMemo(() => {
-          let s = 0;
-          const cur = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-          if (!isShutdownComplete(shutdownDays[ymd(cur)])) {
-            cur.setDate(cur.getDate() - 1);
-          }
-          while (isShutdownComplete(shutdownDays[ymd(cur)])) {
-            s++;
-            cur.setDate(cur.getDate() - 1);
-          }
-          return s;
-        }, [shutdownDays, todayKey]);
-
-        const urgeMM = String(Math.floor(urgeSecLeft / 60)).padStart(2, '0');
-        const urgeSS = String(urgeSecLeft % 60).padStart(2, '0');
-
-        const [selectedDayKey, setSelectedDayKey] = useState(todayKey);
-        const [sessionLabel, setSessionLabel] = useState('');
-        const [sessionMinInput, setSessionMinInput] = useState('50');
-
-        const logFocusSessionDirect = (minsToLog, customLabel) => {
-          const validMins = Math.max(1, Math.min(600, Number(minsToLog) || 25));
-          playTactileClick(data.profile.soundEnabled, 880, 12);
-          const targetDate = selectedDayKey || todayKey;
-          const record = {
-            id: 'fs-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-            label: (customLabel !== undefined ? customLabel : sessionLabel).trim() || 'Deep Work Block',
-            minutes: validMins,
-            date: targetDate
-          };
-          setData((prev) => ({
-            ...prev,
-            focusSessions: [record, ...(prev.focusSessions || [])]
-          }));
-          setSessionLabel('');
-          awardXP(Math.max(10, Math.round(validMins * 1.5)), `Logged ${validMins}m Deep Work (${targetDate})`);
-        };
+        const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+        const ss = String(secondsLeft % 60).padStart(2, '0');
+        const totalFocusSec = Math.max(1, focusMinutes * 60);
+        const focusElapsedPct = Math.min(100, Math.max(0, Math.round(((totalFocusSec - secondsLeft) / totalFocusSec) * 100)));
+        const ringRadius = 54;
+        const ringCircumference = 2 * Math.PI * ringRadius;
+        const ringDashOffset = ringCircumference * (1 - (timerRunning || secondsLeft < totalFocusSec ? (totalFocusSec - secondsLeft) / totalFocusSec : 0));
 
         const deleteFocusSession = (sessionId) => {
           playTactileClick(data.profile.soundEnabled, 640, 10);
@@ -10129,20 +7962,235 @@ const NexoraContext = createContext(null);
           () => focusSessions.filter((s) => s.date >= weekStartKey && s.date <= weekEndKey),
           [focusSessions, weekStartKey, weekEndKey]
         );
+        const dailyQuotaPct = Math.min(
+          100,
+          Math.round((busQuota.completedMinutes / Math.max(1, busQuota.dailyGoalMinutes)) * 100)
+        );
 
         return (
-          <div className="space-y-5 pt-6 border-t">
-            <div>
-              <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                FOCUS DISCIPLINE &amp; COGNITIVE CONTAINMENT
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-4">
+              <div>
+                <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
+                  05 // FOCUS ENGINE, BLOCKIT CONTAINMENT &amp; DEEP-WORK QUOTA
+                </div>
+                <h1 className="text-2xl font-semibold heading-tight mt-1">
+                  Focus &amp; Blockit Lock
+                </h1>
               </div>
-              <h2 className="text-lg font-semibold heading-tight mt-0.5">
-                Deep-Work Quota, Distraction Audit &amp; Shutdown Protocol
-              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !blockitLocked;
+                  setBlockitLocked(next);
+                  playTactileClick(data.profile.soundEnabled, next ? 920 : 620, 14);
+                  notify(next ? 'Blockit Lock engaged' : 'Blockit Lock disengaged');
+                }}
+                className={`px-3.5 py-2 rounded-lg text-xs font-mono inline-flex items-center gap-2 ${
+                  blockitLocked ? 'arch-btn-primary' : 'arch-btn-ghost'
+                }`}
+              >
+                <Icon name="shield" size={14} />
+                <span>{blockitLocked ? 'BLOCKIT LOCK: ENGAGED' : 'ENGAGE BLOCKIT LOCK'}</span>
+              </button>
+            </div>
+
+            <FluxStatusBar source="focus" />
+
+            {/* Row 1: Deep Work Focus Engine + Blockit Lock Containment */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="lg:col-span-7 arch-panel rounded-xl p-5 flex flex-col justify-between space-y-4">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
+                      00 // DEEP WORK POMODORO ENGINE
+                    </span>
+                    <div className="flex gap-1 p-1 rounded-lg border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+                      {[15, 25, 50, 90].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => {
+                            setTimerRunning(false);
+                            setFocusMinutes(m);
+                            setSecondsLeft(m * 60);
+                          }}
+                          className={`px-2 py-0.5 rounded font-mono text-[11px] tabular-nums ${
+                            focusMinutes === m ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
+                          }`}
+                        >
+                          {m}m
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <input
+                    value={focusLabel}
+                    onChange={(e) => setFocusLabel(e.target.value)}
+                    placeholder="Session objective (e.g., DSA Graph Algorithms)..."
+                    className="w-full arch-input rounded-lg px-3 py-2 text-xs font-sans mb-4"
+                  />
+
+                  <div className="p-4 border rounded-xl arch-dot-matrix flex items-center justify-between gap-4" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+                    <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+                      <svg className="w-full h-full -rotate-90" viewBox="0 0 128 128" aria-hidden="true">
+                        <circle
+                          cx="64"
+                          cy="64"
+                          r={ringRadius}
+                          fill="none"
+                          stroke="var(--border-elevated)"
+                          strokeWidth="6"
+                          strokeDasharray="4 4"
+                        />
+                        <circle
+                          cx="64"
+                          cy="64"
+                          r={ringRadius}
+                          fill="none"
+                          stroke="var(--accent)"
+                          strokeWidth="6"
+                          strokeLinecap="round"
+                          strokeDasharray={ringCircumference}
+                          strokeDashoffset={ringDashOffset}
+                          style={{
+                            transition: 'stroke-dashoffset 300ms cubic-bezier(0.22, 1, 0.36, 1)'
+                          }}
+                        />
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center">
+                        <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--ink-primary)' }}>
+                          {focusElapsedPct}%
+                        </span>
+                        <span className="font-mono text-[9px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
+                          CYCLE
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex-1 min-w-0 text-right pr-1">
+                      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border mb-1.5" style={{ backgroundColor: 'var(--bg-elevated)', borderColor: timerRunning ? 'var(--accent-border)' : 'var(--border-elevated)' }}>
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${timerRunning ? 'animate-pulse' : ''}`}
+                          style={{ backgroundColor: timerRunning ? 'var(--accent)' : 'var(--ink-muted)' }}
+                        />
+                        <span className="font-mono text-[9px] uppercase tracking-[0.14em]" style={{ color: timerRunning ? 'var(--ink-primary)' : 'var(--ink-muted)' }}>
+                          {timerRunning ? 'RECORDING ACTIVE' : 'STANDBY // READY'}
+                        </span>
+                      </div>
+                      <div className="font-mono text-4xl sm:text-5xl font-semibold tracking-tight tabular-nums" style={{ color: 'var(--ink-primary)' }}>
+                        {mm}:{ss}
+                      </div>
+                      <div className="font-mono text-[10px] uppercase tracking-[0.12em] mt-1 truncate" style={{ color: 'var(--ink-secondary)' }}>
+                        {focusLabel.trim() || `${focusMinutes}M DEEP WORK PROTOCOL`}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTactileClick(data.profile.soundEnabled, 740, 12);
+                      if (!timerRunning) setBlockitLocked(true);
+                      setTimerRunning((r) => !r);
+                    }}
+                    className="arch-btn-primary py-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Icon name={timerRunning ? 'pause' : 'play'} size={14} />
+                    <span>{timerRunning ? 'Pause Block' : 'Start Block & Lock'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTimerRunning(false);
+                      setSecondsLeft(focusMinutes * 60);
+                    }}
+                    className="arch-btn-ghost py-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Icon name="reset" size={14} />
+                    <span>Reset</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 arch-panel rounded-xl p-5 flex flex-col justify-between space-y-4">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
+                      BLOCKIT LOCK // DISTRACTION SHIELD
+                    </span>
+                    <span
+                      className="font-mono text-[10px] px-2 py-0.5 rounded border"
+                      style={{
+                        color: blockitLocked ? 'var(--status-ok)' : 'var(--ink-muted)',
+                        borderColor: blockitLocked ? 'var(--status-ok)' : 'var(--border-elevated)'
+                      }}
+                    >
+                      {blockitLocked ? 'LOCKED' : 'OPEN'}
+                    </span>
+                  </div>
+
+                  {blockitLocked && (
+                    <div
+                      className="p-3 rounded-lg border flex items-center justify-between gap-2"
+                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--accent-border)' }}
+                    >
+                      <span className="font-mono text-[11px]" style={{ color: 'var(--ink-primary)' }}>
+                        Containment active for {blockitSites.length} targets.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTactileClick(data.profile.soundEnabled, 920, 12);
+                          awardXP(5, 'Resisted distraction under Blockit Lock');
+                        }}
+                        className="arch-btn-ghost px-2 py-1 rounded text-[10px] font-mono shrink-0"
+                      >
+                        Resisted (+5 XP)
+                      </button>
+                    </div>
+                  )}
+
+                  <form onSubmit={addBlockitSite} className="flex gap-1.5">
+                    <input
+                      value={blockitInput}
+                      onChange={(e) => setBlockitInput(e.target.value)}
+                      placeholder="Add domain or app (e.g., shorts)..."
+                      className="flex-1 arch-input rounded-md px-2.5 py-1.5 text-xs font-mono"
+                    />
+                    <button type="submit" className="arch-btn-primary px-3 py-1.5 rounded-md text-xs font-mono">
+                      + Block
+                    </button>
+                  </form>
+
+                  <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+                    {blockitSites.map((site) => (
+                      <span
+                        key={site}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-mono text-[11px]"
+                        style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--ink-secondary)' }}
+                      >
+                        <span>{site}</span>
+                        <button
+                          type="button"
+                          onClick={() => removeBlockitSite(site)}
+                          className="hover:opacity-80"
+                          title={`Remove ${site}`}
+                        >
+                          &times;
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 arch-panel rounded-xl p-5 space-y-4">
+              <div className="lg:col-span-12 arch-panel rounded-xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
                     01 // WEEKLY DEEP-WORK GOAL (MON – SUN)
@@ -10182,14 +8230,11 @@ const NexoraContext = createContext(null);
                   {weekDays.map((d) => {
                     const barPct = d.focusMin > 0 ? Math.min(100, Math.max(14, Math.round((d.focusMin / maxDayFocus) * 100))) : 0;
                     const isToday = d.key === todayKey;
-                    const isSelected = d.key === selectedDayKey;
                     return (
-                      <button
+                      <div
                         key={d.key}
-                        type="button"
-                        onClick={() => setSelectedDayKey(d.key)}
-                        className="flex flex-col items-center gap-1.5 group cursor-pointer focus:outline-none"
-                        title={`Click to log deep work for ${d.label} (${d.key})`}
+                        className="flex flex-col items-center gap-1.5"
+                        title={`${d.label} (${d.key}): ${d.focusMin}m`}
                       >
                         <span
                           className="font-mono text-[10px] tabular-nums"
@@ -10201,11 +8246,7 @@ const NexoraContext = createContext(null);
                           className="w-full max-w-[32px] h-24 rounded-md border p-0.5 flex items-end transition-colors"
                           style={{
                             backgroundColor: 'var(--bg-surface)',
-                            borderColor: isSelected
-                              ? 'var(--accent)'
-                              : isToday
-                              ? 'var(--border-strong)'
-                              : 'var(--border-hairline)'
+                            borderColor: isToday ? 'var(--border-strong)' : 'var(--border-hairline)'
                           }}
                         >
                           <div
@@ -10219,73 +8260,39 @@ const NexoraContext = createContext(null);
                         <span
                           className="font-mono text-[10px] px-1.5 py-0.5 rounded"
                           style={{
-                            color: isSelected ? 'var(--accent-fg)' : isToday ? 'var(--ink-primary)' : 'var(--ink-muted)',
-                            backgroundColor: isSelected ? 'var(--accent)' : 'transparent',
-                            fontWeight: isSelected || isToday ? 600 : 400
+                            color: isToday ? 'var(--ink-primary)' : 'var(--ink-muted)',
+                            fontWeight: isToday ? 600 : 400
                           }}
                         >
                           {d.label}
                         </span>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
 
-                {/* Direct Deep-Work Block Logger (Quick Presets + Custom Input) */}
+                {/* Auto-Synced Deep-Work Quota & Completed Timer Sessions */}
                 <div
                   className="rounded-lg border p-3.5 space-y-3"
                   style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                      LOG DEEP WORK FOR: <strong style={{ color: 'var(--ink-primary)' }}>{selectedDayKey === todayKey ? `TODAY (${selectedDayKey})` : selectedDayKey}</strong>
+                      TODAY&apos;S AUTO-SYNCED QUOTA: <strong style={{ color: 'var(--ink-primary)' }}>{busQuota.completedMinutes} / {busQuota.dailyGoalMinutes}m ({dailyQuotaPct}%)</strong>
                     </span>
-                    <div className="flex items-center gap-1.5">
-                      {[25, 50, 90].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => logFocusSessionDirect(preset, `${preset}m Deep Work Block`)}
-                          className="arch-btn-ghost px-2.5 py-1 rounded text-[11px] font-mono tabular-nums"
-                        >
-                          +{preset}m
-                        </button>
-                      ))}
-                    </div>
+                    <span className="font-mono text-[10px] px-2 py-0.5 rounded border tabular-nums" style={{ color: 'var(--status-ok)', borderColor: 'var(--border-hairline)' }}>
+                      STREAK: {busStreak.currentStreak}D (BEST {busStreak.longestStreak}D)
+                    </span>
                   </div>
-
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      logFocusSessionDirect(sessionMinInput, sessionLabel);
-                    }}
-                    className="grid grid-cols-1 sm:grid-cols-12 gap-2"
-                  >
-                    <input
-                      type="text"
-                      value={sessionLabel}
-                      onChange={(e) => setSessionLabel(e.target.value)}
-                      placeholder="Session topic (e.g., OS Kernel Lab, Signals Revision)..."
-                      className="sm:col-span-6 arch-input rounded-md px-3 py-1.5 text-xs"
+                  <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+                    <div
+                      className="h-full transition-all duration-300"
+                      style={{ width: `${dailyQuotaPct}%`, backgroundColor: 'var(--status-ok)' }}
                     />
-                    <input
-                      type="number"
-                      min="1"
-                      max="600"
-                      value={sessionMinInput}
-                      onChange={(e) => setSessionMinInput(e.target.value)}
-                      placeholder="Mins"
-                      aria-label="Session duration in minutes"
-                      className="sm:col-span-3 arch-input rounded-md px-3 py-1.5 text-xs font-mono tabular-nums"
-                    />
-                    <button
-                      type="submit"
-                      className="sm:col-span-3 arch-btn-primary rounded-md py-1.5 px-3 text-xs font-mono inline-flex items-center justify-center gap-1.5"
-                    >
-                      <Icon name="plus" size={13} />
-                      <span>Log Block</span>
-                    </button>
-                  </form>
+                  </div>
+                  <p className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
+                    Deep-work time is logged automatically when a Focus / Blockit timer completes.
+                  </p>
 
                   {weekSessions.length > 0 && (
                     <div className="pt-2 border-t divide-y max-h-32 overflow-y-auto" style={{ borderColor: 'var(--border-hairline)' }}>
@@ -10315,184 +8322,6 @@ const NexoraContext = createContext(null);
                   )}
                 </div>
               </div>
-
-              <div className="lg:col-span-5 space-y-5">
-                <div className="arch-panel rounded-xl p-5 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                      02 // IMPULSE &amp; URGE DELAY (10M)
-                    </span>
-                    {todayShutdown.urgeXpAwarded && (
-                      <span className="font-mono text-[10px] px-2 py-0.5 rounded border" style={{ color: 'var(--status-ok)' }}>
-                        +10 XP EARNED TODAY
-                      </span>
-                    )}
-                  </div>
-
-                  {!urgeRunning ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playTactileClick(data.profile.soundEnabled, 880, 12);
-                        setUrgeSecLeft(600);
-                        setUrgeRunning(true);
-                      }}
-                      className="w-full arch-btn-primary py-2.5 px-4 rounded-md text-xs font-mono inline-flex items-center justify-center gap-2"
-                    >
-                      <Icon name="clock" size={14} />
-                      <span>Wait 10 minutes before opening it</span>
-                    </button>
-                  ) : (
-                    <div className="p-3 rounded-lg border flex items-center justify-between" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                      <div>
-                        <div className="font-mono text-[10px] uppercase" style={{ color: 'var(--status-warn)' }}>
-                          HOLD IMPULSE // COUNTDOWN ACTIVE
-                        </div>
-                        <div className="font-mono text-2xl font-semibold tabular-nums mt-0.5">
-                          {urgeMM}:{urgeSS}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playTactileClick(data.profile.soundEnabled, 880, 12);
-                          setUrgeRunning(false);
-                          setUrgeSecLeft(600);
-                        }}
-                        className="arch-btn-ghost px-3 py-1.5 rounded-md text-xs font-mono"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="arch-panel rounded-xl p-5 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                      03 // DAILY SHUTDOWN RITUAL ({todayKey})
-                    </span>
-                    <span className="font-mono text-xs px-2 py-0.5 rounded border tabular-nums" style={{ color: 'var(--status-ok)' }}>
-                      STREAK: {shutdownStreak}D
-                    </span>
-                  </div>
-
-                  <div className="divide-y">
-                    {SHUTDOWN_STEPS.map((step) => {
-                      const checked = !!todayShutdown[step.id];
-                      return (
-                        <label key={step.id} className="py-2 flex items-center justify-between gap-2 cursor-pointer">
-                          <div className="flex items-center gap-2.5">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleShutdownStep(step.id)}
-                              className="w-4 h-4 cursor-pointer"
-                            />
-                            <span className={`text-xs font-medium ${checked ? 'line-through opacity-50' : ''}`}>
-                              {step.label}
-                            </span>
-                          </div>
-                          {checked && <Icon name="check" size={13} />}
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="arch-panel rounded-xl p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                  04 // DISTRACTION LOG &amp; TRIGGER TELEMETRY
-                </span>
-                <div className="flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums">
-                  <span className="px-2.5 py-0.5 rounded border" style={{ color: 'var(--status-warn)' }}>
-                    THIS WEEK LOST: {weekDistractionMin} MIN
-                  </span>
-                  {topTriggers.map(([trig, count]) => (
-                    <span key={trig} className="px-2 py-0.5 rounded border text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                      {trig}: {count}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <form onSubmit={addDistraction} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                <input
-                  value={app}
-                  onChange={(e) => setApp(e.target.value)}
-                  placeholder="App / activity (e.g., YouTube Shorts, Instagram)..."
-                  className="sm:col-span-3 arch-input rounded-md px-3 py-2 text-xs"
-                />
-                <input
-                  type="number"
-                  min="1"
-                  value={minutes}
-                  onChange={(e) => setMinutes(e.target.value)}
-                  placeholder="Minutes"
-                  className="sm:col-span-2 arch-input rounded-md px-3 py-2 text-xs font-mono tabular-nums"
-                />
-                <select
-                  value={trigger}
-                  onChange={(e) => setTrigger(e.target.value)}
-                  className="sm:col-span-2 arch-input rounded-md px-2.5 py-2 text-xs font-mono"
-                >
-                  <option value="Boredom">Boredom</option>
-                  <option value="Stress">Stress</option>
-                  <option value="Avoidance">Avoidance</option>
-                  <option value="Habit">Habit</option>
-                  <option value="Notification">Notification</option>
-                </select>
-                <input
-                  value={avoiding}
-                  onChange={(e) => setAvoiding(e.target.value)}
-                  placeholder="What I was avoiding (e.g., OS Lab Report)..."
-                  className="sm:col-span-3 arch-input rounded-md px-3 py-2 text-xs"
-                />
-                <button type="submit" className="sm:col-span-2 arch-btn-primary rounded-md py-2 text-xs font-mono inline-flex items-center justify-center gap-1.5">
-                  <Icon name="plus" size={14} />
-                  <span>Log Entry</span>
-                </button>
-              </form>
-
-              {distractionLog.length === 0 ? (
-                <EmptyState
-                  code="DISTRACTION.LOG // 0_ENTRIES"
-                  title="Zero distractions logged"
-                  subtitle="Record attention leaks above with their trigger and the task you were avoiding to surface your top distraction patterns."
-                />
-              ) : (
-                <div className="divide-y max-h-60 overflow-y-auto pr-1">
-                  {distractionLog.slice(0, 15).map((item) => (
-                    <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold">{item.app}</span>
-                          <span className="font-mono text-[10px] px-1.5 py-0.2 rounded border tabular-nums" style={{ color: 'var(--status-warn)' }}>
-                            {item.minutes}m
-                          </span>
-                          <span className="font-mono text-[10px] px-1.5 py-0.2 rounded border" style={{ color: 'var(--ink-secondary)' }}>
-                            Trigger: {item.trigger}
-                          </span>
-                        </div>
-                        <div className="font-mono text-[11px] mt-0.5 truncate" style={{ color: 'var(--ink-muted)' }}>
-                          Avoiding: {item.avoiding} &bull; {item.date}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => deleteDistraction(item.id)}
-                        className="arch-btn-ghost p-1.5 rounded shrink-0"
-                        title="Delete entry"
-                      >
-                        <Icon name="trash" size={12} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         );
@@ -11040,184 +8869,6 @@ const NexoraContext = createContext(null);
         );
       };
 
-      // VIEW 22A: MONEY ALLOCATOR (Pay Yourself First — Integrated in Wallet Hub)
-      const MoneyAllocatorView = () => {
-        const { data, setData, setActiveTab, notify } = useContext(NexoraContext);
-        const lifeSettings = data.lifeSettings || {};
-        const savingsPots = data.savingsPots || [];
-        const payFirstPct = lifeSettings.payFirstPct !== undefined ? Number(lifeSettings.payFirstPct) : 10;
-
-        const [incomeInput, setIncomeInput] = useState('');
-        const [selectedPotId, setSelectedPotId] = useState(() => savingsPots[0]?.id || '');
-
-        const updateSettings = (patch) => {
-          setData((prev) => ({
-            ...prev,
-            lifeSettings: { ...(prev.lifeSettings || {}), ...patch }
-          }));
-        };
-
-        const saveAmount = Math.round((Math.max(0, Number(incomeInput) || 0) * Math.max(0, payFirstPct)) / 100);
-        const activePotId = savingsPots.some((p) => p.id === selectedPotId)
-          ? selectedPotId
-          : savingsPots[0]?.id || '';
-
-        const transferPayFirst = (e) => {
-          e.preventDefault();
-          if (saveAmount <= 0) {
-            notify('Enter an income amount above 0', 'err');
-            return;
-          }
-          if (!activePotId) {
-            notify('Create a savings goal in My Wallet first', 'err');
-            return;
-          }
-          playTactileClick(data.profile.soundEnabled, 880, 12);
-          const targetPot = savingsPots.find((p) => p.id === activePotId);
-          setData((prev) => ({
-            ...prev,
-            savingsPots: (prev.savingsPots || []).map((p) =>
-              p.id === activePotId ? { ...p, saved: (Number(p.saved) || 0) + saveAmount } : p
-            )
-          }));
-          setIncomeInput('');
-          notify(`Moved ₹${saveAmount.toLocaleString('en-IN')} (${payFirstPct}%) to ${targetPot?.name || 'Savings Pot'}`);
-        };
-
-        return (
-          <div className="space-y-6">
-            <WalletHubSubNav current="money-allocator" onSelect={setActiveTab} />
-            <div>
-              <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                03B // CAPITAL ALLOCATION &amp; AUTOMATED SAVINGS CUT
-              </div>
-              <h1 className="text-2xl font-semibold heading-tight mt-1">Pay Yourself First Allocator</h1>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-6 arch-panel rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    01 // PAY YOURSELF FIRST ALLOCATOR
-                  </span>
-                  <div className="flex items-center gap-1.5 font-mono text-xs">
-                    <span style={{ color: 'var(--ink-muted)' }}>RATE:</span>
-                    <input
-                      type="number"
-                      min="1"
-                      max="100"
-                      value={payFirstPct}
-                      onChange={(e) => updateSettings({ payFirstPct: Math.max(1, Math.min(100, Number(e.target.value) || 10)) })}
-                      className="w-14 arch-input rounded px-2 py-0.5 text-xs font-mono tabular-nums"
-                    />
-                    <span>%</span>
-                  </div>
-                </div>
-
-                <form onSubmit={transferPayFirst} className="space-y-3">
-                  <div>
-                    <label className="font-mono text-[10px] uppercase block mb-1" style={{ color: 'var(--ink-muted)' }}>
-                      INCOME / ALLOWANCE RECEIVED (₹)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={incomeInput}
-                      onChange={(e) => setIncomeInput(e.target.value)}
-                      placeholder="Enter income amount (e.g., 5000)..."
-                      className="w-full arch-input rounded-md px-3 py-2 text-xs font-mono tabular-nums"
-                    />
-                  </div>
-
-                  <div className="p-3 rounded-lg border flex items-center justify-between" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                    <span className="font-mono text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                      MOVE TO SAVINGS ({payFirstPct}%):
-                    </span>
-                    <span className="font-mono text-base font-semibold tabular-nums" style={{ color: 'var(--status-ok)' }}>
-                      ₹{saveAmount.toLocaleString('en-IN')}
-                    </span>
-                  </div>
-
-                  <div>
-                    <label className="font-mono text-[10px] uppercase block mb-1" style={{ color: 'var(--ink-muted)' }}>
-                      DESTINATION SAVINGS POT
-                    </label>
-                    <select
-                      value={activePotId}
-                      onChange={(e) => setSelectedPotId(e.target.value)}
-                      className="w-full arch-input rounded-md px-3 py-2 text-xs font-mono"
-                    >
-                      {savingsPots.length === 0 ? (
-                        <option value="">-- No Savings Pots in Wallet --</option>
-                      ) : (
-                        savingsPots.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} (Saved: ₹{Number(p.saved || 0).toLocaleString('en-IN')})
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full arch-btn-primary py-2 rounded-md text-xs font-mono inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Icon name="bank" size={14} />
-                    <span>Add ₹{saveAmount.toLocaleString('en-IN')} to Selected Pot</span>
-                  </button>
-                </form>
-              </div>
-
-              <div className="lg:col-span-6 arch-panel rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    02 // ACTIVE SAVINGS POTS IN WALLET ({savingsPots.length})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('bank')}
-                    className="arch-btn-ghost px-2.5 py-1 rounded text-[11px] font-mono"
-                  >
-                    Manage Pots in Wallet &rarr;
-                  </button>
-                </div>
-
-                {savingsPots.length === 0 ? (
-                  <EmptyState
-                    code="WALLET.POTS // 0_ACTIVE"
-                    title="No savings pots created yet"
-                    subtitle="Switch to 'My Wallet & Ledger' above to create a savings pot (e.g., Laptop or Trip) and allocate a percentage of every income automatically."
-                  />
-                ) : (
-                  <div className="space-y-3">
-                    {savingsPots.map((p) => {
-                      const pct = Math.min(100, Math.round(((Number(p.saved) || 0) / Math.max(1, Number(p.target) || 1)) * 100));
-                      return (
-                        <div key={p.id} className="p-3 rounded-lg border space-y-2" style={{ backgroundColor: 'var(--bg-canvas)' }}>
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold">{p.name}</span>
-                            <span className="font-mono tabular-nums">
-                              ₹{Number(p.saved || 0).toLocaleString('en-IN')} / ₹{Number(p.target || 0).toLocaleString('en-IN')} ({pct}%)
-                            </span>
-                          </div>
-                          <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                            <div
-                              className="h-full transition-all duration-300"
-                              style={{ width: `${pct}%`, backgroundColor: 'var(--status-ok)' }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      };
-
       // VIEW 22B: LIFE AUDIT (8-Axis Life Wheel + Life in Weeks — Integrated in Bio-State Hub)
       const LifeAuditView = () => {
         const { data, setData, setActiveTab, notify, awardXP } = useContext(NexoraContext);
@@ -11509,6 +9160,8 @@ const NexoraContext = createContext(null);
         } catch (e) {}
         return 'dashboard';
       });
+      const [todayHubTab, setTodayHubTab] = useState('workbench'); // 'workbench' | 'executive'
+      const [academySubTab, setAcademySubTab] = useState('matrix'); // 'matrix' | 'vault'
       const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
       const [cmdOpen, setCmdOpen] = useState(false);
       const [searchQuery, setSearchQuery] = useState('');
@@ -11542,6 +9195,7 @@ const NexoraContext = createContext(null);
       const [secondsLeft, setSecondsLeft] = useState(25 * 60);
       const [timerRunning, setTimerRunning] = useState(false);
       const [focusLabel, setFocusLabel] = useState('');
+      const [blockitLocked, setBlockitLocked] = useState(false);
       const notify = useCallback((msg, status = 'ok') => {
         setToast({ msg, status, id: Date.now() });
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -11758,13 +9412,12 @@ const NexoraContext = createContext(null);
         if (!currentTask) return;
         const shouldAttemptReward = nextCompleted && !currentTask.rewardClaimed && !missionRewardPendingRef.current.has(taskId);
         if (shouldAttemptReward) missionRewardPendingRef.current.add(taskId);
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getTodayKey();
 
         setData((prev) => {
           const task = prev.tasks.find((item) => item.id === taskId);
           if (!task) return prev;
           const firstCompletion = nextCompleted && !task.rewardClaimed;
-          const bountyAmt = Number(task.bounty) || 0;
           const nextProfile = firstCompletion && prev.profile.gamificationEnabled
             ? { ...prev.profile, xp: (Number(prev.profile.xp) || 0) + 30 }
             : prev.profile;
@@ -11779,27 +9432,13 @@ const NexoraContext = createContext(null);
                   status: nextCompleted ? 'Completed' : 'Pending',
                   rewardClaimed: item.rewardClaimed || firstCompletion
                 }
-              : item),
-            transactions: firstCompletion && bountyAmt > 0
-              ? [
-                  {
-                    id: `tx-bounty-${taskId}`,
-                    title: `Mission Bounty: ${task.title}`,
-                    amount: bountyAmt,
-                    type: 'credit',
-                    category: 'Mission Bounty',
-                    date: todayStr
-                  },
-                  ...(prev.transactions || [])
-                ]
-              : prev.transactions
+              : item)
           };
         });
 
         if (shouldAttemptReward) {
           if (data.profile.gamificationEnabled) {
-            const bountyAmt = Number(currentTask.bounty) || 0;
-            notify(`+30 XP // Completed mission: ${currentTask.title}${bountyAmt > 0 ? ` (+₹${bountyAmt} credited to Wallet)` : ''}`);
+            notify(`+30 XP // Completed mission: ${currentTask.title}`);
           } else {
             notify('Mission completed. XP rewards are disabled.');
           }
@@ -11812,16 +9451,23 @@ const NexoraContext = createContext(null);
           setTimerRunning(false);
           setSecondsLeft(focusMinutes * 60);
           playTactileClick(data.profile.soundEnabled, 1040, 35);
+          const resolvedLabel = focusLabel.trim() || 'Deep Work Block';
           const sessionRecord = {
             id: 'fs-' + Date.now(),
-            label: focusLabel.trim() || 'Deep Work Block',
+            label: resolvedLabel,
             minutes: focusMinutes,
-            date: new Date().toISOString().split('T')[0]
+            date: getTodayKey()
           };
           setData((d) => ({
             ...d,
             focusSessions: [sessionRecord, ...(d.focusSessions || [])]
           }));
+          fluxBus.completeFocusSession({
+            minutes: focusMinutes,
+            label: resolvedLabel,
+            mode: blockitLocked ? 'blockit' : 'focus',
+            blockitLocked
+          });
           awardXP(50, `Completed ${focusMinutes}m Focus Block`);
           return;
         }
@@ -11829,26 +9475,18 @@ const NexoraContext = createContext(null);
           setSecondsLeft((prev) => prev - 1);
         }, 1000);
         return () => clearTimeout(timerId);
-      }, [timerRunning, secondsLeft, focusMinutes, focusLabel, data.profile.soundEnabled, awardXP]);
+      }, [timerRunning, secondsLeft, focusMinutes, focusLabel, blockitLocked, data.profile.soundEnabled, awardXP]);
 
-      // Navigation definitions with Dayflow integrated and Learning Engine / Simulation Deck / Unified Calendar removed
+      // Navigation definitions (streamlined practical hubs: Today + Executive Lab, Dayflow, Academy + Study Vault, Focus & Blockit Lock, Innovation Canvas, Pulse)
       const navItems = useMemo(() => [
         { id: 'dashboard', label: 'Today', icon: 'dashboard', keyHint: '1' },
         { id: 'dayflow', label: 'Dayflow', icon: 'calendar', keyHint: '2' },
-        { id: 'academy', label: 'Academy', icon: 'academy', badge: data.subjects.length, keyHint: '3' },
-        { id: 'bank', label: 'Wallet', icon: 'bank', badge: data.transactions.length, keyHint: '4' },
+        { id: 'academy', label: 'Academy & Vault', icon: 'academy', badge: data.subjects.length + (data.revisionTopics || []).length, keyHint: '3' },
+        { id: 'focus', label: 'Focus & Blockit Lock', icon: 'clock', badge: (data.focusSessions || []).length, keyHint: '4' },
         { id: 'innovation', label: 'Innovation Canvas', icon: 'innovation', badge: (data.ideas || []).length, keyHint: '5' },
-        { id: 'habits', label: 'Habit Matrix', icon: 'habits', badge: data.habits.length, keyHint: '6' },
-        { id: 'focus-discipline', label: 'Focus Discipline', icon: 'clock', badge: (data.distractionLog || []).length, keyHint: '7' },
-        { id: 'habit-design', label: 'Habit Design', icon: 'habits', badge: (data.habitDesigns || []).length, keyHint: '8' },
-        { id: 'study-vault', label: 'Study Vault', icon: 'memory', badge: (data.revisionTopics || []).length, keyHint: '9' },
-        { id: 'bio-state', label: 'Bio-State Lab', icon: 'clock' },
-        { id: 'executive', label: 'Executive Lab', icon: 'shield', badge: (data.decisions || []).filter((d) => !d.resolved).length },
-        { id: 'trajectory', label: 'Trajectory', icon: 'skills', badge: (data.roadmaps || []).length },
+        { id: 'pulse', label: 'Pulse', icon: 'habits', keyHint: '6' },
         { id: 'settings', label: 'System Core', icon: 'settings' }
       ], [data]);
-
-      const vaultKeySeqRef = useRef({ key: '', time: 0 });
 
       useEffect(() => {
         const handleKeyDown = (e) => {
@@ -11861,42 +9499,21 @@ const NexoraContext = createContext(null);
             setCmdOpen(false);
             setProfileModal(false);
             setConfirmResetModal(false);
-            if (activeTab === 'secret-vault') {
-              setActiveTab('dashboard');
-              notify('Vault locked');
-            }
             return;
           }
-          // Global Classified Vault Shortcut: Alt+V or Ctrl+Shift+V
-          if ((e.altKey && e.code === 'KeyV') || ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyV')) {
-            e.preventDefault();
-            playTactileClick(data.profile.soundEnabled, 1080, 20);
-            if (activeTab === 'secret-vault') {
-              setActiveTab('dashboard');
-              notify('Vault locked');
-            } else {
-              setActiveTab('secret-vault');
-              notify('Classified Vault Trapdoor Unlocked');
-            }
+          const targetEl = e.target;
+          const tag = (targetEl?.tagName || '').toLowerCase();
+          if (
+            tag === 'input' ||
+            tag === 'textarea' ||
+            tag === 'select' ||
+            targetEl?.isContentEditable ||
+            targetEl?.closest?.('[contenteditable="true"]') ||
+            cmdOpen
+          ) {
             return;
           }
-          const tag = (e.target?.tagName || '').toLowerCase();
-          if (tag === 'input' || tag === 'textarea' || tag === 'select' || cmdOpen) return;
-
-          const lowerKey = e.key.toLowerCase();
-          const now = Date.now();
-          if (lowerKey === 'h') {
-            vaultKeySeqRef.current = { key: 'h', time: now };
-          } else if (lowerKey === 'o' && vaultKeySeqRef.current.key === 'h' && now - vaultKeySeqRef.current.time < 1500) {
-            e.preventDefault();
-            vaultKeySeqRef.current = { key: '', time: 0 };
-            playTactileClick(data.profile.soundEnabled, 1080, 20);
-            setActiveTab('secret-vault');
-            notify('Classified Vault Trapdoor Unlocked (H → O)');
-            return;
-          } else {
-            vaultKeySeqRef.current = { key: '', time: 0 };
-          }
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
 
           if (e.key === '/') {
             e.preventDefault();
@@ -11919,15 +9536,6 @@ const NexoraContext = createContext(null);
         const totalClasses = data.subjects.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
         const avgAttendance = totalClasses > 0 ? Math.round((totalAttended / totalClasses) * 100) : 0;
 
-        const credits = data.transactions
-          .filter((t) => t.type === 'credit')
-          .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-        const debits = data.transactions
-          .filter((t) => t.type === 'debit')
-          .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
-        const netBalance = credits - debits;
-
-        const totalSaved = data.savingsPots.reduce((acc, p) => acc + (Number(p.saved) || 0), 0);
         const pendingMissions = data.tasks.filter((t) => !t.completed).length;
         const completedMissions = data.tasks.filter((t) => t.completed).length;
 
@@ -11946,10 +9554,6 @@ const NexoraContext = createContext(null);
           avgAttendance,
           totalAttended,
           totalClasses,
-          credits,
-          debits,
-          netBalance,
-          totalSaved,
           pendingMissions,
           completedMissions,
           level,
@@ -11966,7 +9570,17 @@ const NexoraContext = createContext(null);
         const res = [];
         data.subjects.forEach((s) => {
           if (s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)) {
-            res.push({ title: `${s.code} — ${s.name}`, module: 'Academy', tab: 'academy' });
+            res.push({ title: `${s.code} — ${s.name}`, module: 'Academy • Matrix', tab: 'academy', subTab: 'matrix' });
+          }
+        });
+        (data.revisionTopics || []).forEach((rt) => {
+          if ((rt.title || '').toLowerCase().includes(q)) {
+            res.push({ title: `Revision: ${rt.title}`, module: 'Academy • Study Vault', tab: 'academy', subTab: 'vault' });
+          }
+        });
+        (data.problemPages || []).forEach((pg) => {
+          if ((pg.title || '').toLowerCase().includes(q) || (pg.notes || '').toLowerCase().includes(q)) {
+            res.push({ title: `Note: ${pg.title}`, module: 'Academy • Study Vault', tab: 'academy', subTab: 'vault' });
           }
         });
         data.tasks.forEach((t) => {
@@ -11982,6 +9596,11 @@ const NexoraContext = createContext(null);
         (data.ideas || []).forEach((idCard) => {
           if (idCard.title.toLowerCase().includes(q) || (idCard.notes || '').toLowerCase().includes(q)) {
             res.push({ title: idCard.title, module: 'Innovation Canvas', tab: 'innovation' });
+          }
+        });
+        (data.decisions || []).forEach((dec) => {
+          if ((dec.title || '').toLowerCase().includes(q)) {
+            res.push({ title: `Decision: ${dec.title}`, module: 'Today • Executive Lab', tab: 'dashboard', subTab: 'executive' });
           }
         });
         const df = loadDayflowState();
@@ -12004,6 +9623,7 @@ const NexoraContext = createContext(null);
       }, [searchQuery, data]);
 
       const contextValue = {
+        academySubTab,
         awardXP,
         isAudioPlaying,
         sleepTimerSec,
@@ -12027,6 +9647,7 @@ const NexoraContext = createContext(null);
         navItems,
         notify,
         secondsLeft,
+        setAcademySubTab,
         setActiveTab,
         setConfirmResetModal,
         setData,
@@ -12036,6 +9657,10 @@ const NexoraContext = createContext(null);
         setMediaMap,
         setProfileModal,
         setSecondsLeft,
+        setTodayHubTab,
+        todayHubTab,
+        blockitLocked,
+        setBlockitLocked,
         setTimerRunning,
         telemetry,
         timerRunning
@@ -12054,20 +9679,12 @@ const NexoraContext = createContext(null);
               />
             );
           case 'academy': return <AcademyView />;
-          case 'bank': return <BankView />;
-          case 'money-allocator': return <MoneyAllocatorView />;
           case 'missions': return <MissionsView />;
           case 'projects': return <ProjectsView />;
+          case 'focus': return <FocusBlockitView />;
           case 'innovation': return <InnovationCanvasView />;
-          case 'habits': return <HabitsView />;
-          case 'focus-discipline': return <FocusDisciplineView />;
-          case 'habit-design': return <HabitDesignView />;
-          case 'study-vault': return <StudyVaultView />;
-          case 'bio-state': return <BioStateView />;
+          case 'pulse': return <PulseView />;
           case 'life-audit': return <LifeAuditView />;
-          case 'executive': return <ExecutiveView />;
-          case 'trajectory': return <TrajectoryView />;
-          case 'secret-vault': return <SecretVaultView />;
           case 'settings': return <SettingsView />;
           default: return <DashboardView />;
         }
@@ -12130,7 +9747,10 @@ const NexoraContext = createContext(null);
                         onChange={(e) => setSearchQuery(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' && searchResults.length > 0) {
-                            setActiveTab(searchResults[0].tab);
+                            const first = searchResults[0];
+                            if (first.tab === 'academy' && first.subTab) setAcademySubTab(first.subTab);
+                            if (first.tab === 'dashboard' && first.subTab) setTodayHubTab(first.subTab);
+                            setActiveTab(first.tab);
                           }
                         }}
                         className="w-full bg-transparent text-xs font-sans focus:outline-none"
@@ -12156,6 +9776,8 @@ const NexoraContext = createContext(null);
                             key={i}
                             type="button"
                             onClick={() => {
+                              if (r.tab === 'academy' && r.subTab) setAcademySubTab(r.subTab);
+                              if (r.tab === 'dashboard' && r.subTab) setTodayHubTab(r.subTab);
                               setActiveTab(r.tab);
                               setSearchQuery('');
                             }}
@@ -12320,6 +9942,8 @@ const NexoraContext = createContext(null);
                             key={i}
                             type="button"
                             onClick={() => {
+                              if (r.tab === 'academy' && r.subTab) setAcademySubTab(r.subTab);
+                              if (r.tab === 'dashboard' && r.subTab) setTodayHubTab(r.subTab);
                               setActiveTab(r.tab);
                               setCmdOpen(false);
                               setSearchQuery('');
@@ -12436,9 +10060,18 @@ const NexoraContext = createContext(null);
                       onClick={async () => {
                         localStorage.removeItem(STORAGE_KEY);
                         localStorage.removeItem(DAYFLOW_STORAGE_KEY);
+                        localStorage.removeItem(VOICE_HUD_STORAGE_KEY);
+                        localStorage.removeItem('flux.voiceHud.phone.v1');
+                        localStorage.removeItem('NEXORA_SIDEBAR_HIDDEN_V1');
+                        localStorage.removeItem('FLUX_QUICK_SCRATCHPAD_V1');
+                        localStorage.removeItem('FLUX_LIVE_NOTEPAD_V1');
+                        fluxBus.resetAll();
                         await clearMediaIDB();
                         setData(EMPTY_STATE);
+                        setHiddenSidebarIds([]);
                         setMediaMap({});
+                        setTodayHubTab('workbench');
+                        setAcademySubTab('matrix');
                         setConfirmResetModal(false);
                         notify('System wiped to factory zero state');
                       }}
