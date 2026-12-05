@@ -279,8 +279,8 @@ export async function openPcAnywhereMiniWindow(): Promise<boolean> {
         }
       </style>`;
     doc.body.innerHTML = `
-      <button id="pip-mic-btn">START / STOP DICTATION (Ctrl+Space)</button>
-      <div class="sub" id="pip-status">Dictates into FLUX & auto-copies to PC clipboard</div>
+      <button id="pip-mic-btn">DICTATE (Ctrl+Space)</button>
+      <div class="sub" id="pip-status">Dictates & copies</div>
     `;
     const btn = doc.getElementById('pip-mic-btn');
     if (btn) {
@@ -383,7 +383,7 @@ export function validateCapturedShortcut(e: {
     return {
       ok: false,
       reason: 'modifier_only',
-      message: 'Hold a modifier and press a trigger key (e.g. Space, Period, M).',
+      message: 'Press modifier + key.',
     };
   }
 
@@ -399,7 +399,7 @@ export function validateCapturedShortcut(e: {
     return {
       ok: false,
       reason: 'reserved',
-      message: `${formatHotkeyChips(candidate).join('+')} is reserved by FLUX (Command Bar / Vault). Choose another chord.`,
+      message: `${formatHotkeyChips(candidate).join('+')} reserved.`,
     };
   }
 
@@ -410,7 +410,7 @@ export function validateCapturedShortcut(e: {
     return {
       ok: false,
       reason: 'bare_key',
-      message: 'Shortcut must include Ctrl, Alt, Shift, or Cmd (or F1–F12) so normal typing is not blocked.',
+      message: 'Needs modifier or F1–F12.',
     };
   }
 
@@ -1502,12 +1502,12 @@ export const VoiceHud: React.FC = () => {
       if (isMobileDisabledRef.current) return;
 
       if (result.status === 'empty') {
-        showErrorAndClose('No speech detected — try again');
+        showErrorAndClose('No speech');
         return;
       }
 
       if (result.status === 'copied') {
-        showErrorAndClose('Copied — nothing was focused');
+        showErrorAndClose('Copied (unfocused)');
         return;
       }
 
@@ -1847,7 +1847,7 @@ export const VoiceHud: React.FC = () => {
       }
 
       playDictationClick('start', settingsRef.current.clickVolume);
-      transitionToPhase('recording', 'Listening — speak now, press Ctrl+Space or Enter to finish');
+      transitionToPhase('recording', 'Listening');
     },
     [
       clearAllTimers,
@@ -2093,7 +2093,7 @@ export const VoiceHud: React.FC = () => {
               pointerEvents: 'none',
             }}
           >
-            Stop recording
+            Stop
           </div>
         )}
       </div>

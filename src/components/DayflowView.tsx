@@ -638,15 +638,15 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
   }, [viewMode, monthCursor, weekDays, selectedDateObj]);
 
   return (
-    <div className="space-y-5">
-      {/* DAYFLOW HUB SUB-VIEW SWITCHER BAR (Matches EXECUTION HUB style) */}
+    <div className="space-y-4 sm:space-y-5 w-full max-w-full min-w-0 overflow-x-hidden">
+      {/* DAYFLOW HUB SUB-VIEW SWITCHER BAR */}
       <div
-        className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border"
+        className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border w-full max-w-full min-w-0"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
         data-testid="dayflow-hub-bar"
       >
         <span className="font-mono text-[10px] uppercase tracking-wider px-2" style={{ color: 'var(--ink-muted)' }}>
-          DAYFLOW HUB:
+          HUB:
         </span>
         <button
           type="button"
@@ -682,32 +682,32 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
       </div>
 
       {/* 1. TOP NAVIGATION & VIEW SWITCHER HEADER */}
-      <div className="arch-panel rounded-xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
+      <div className="arch-panel rounded-xl p-3.5 sm:p-5 space-y-4 w-full max-w-full min-w-0 overflow-hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 min-w-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <span
-                className="font-mono text-[11px] uppercase tracking-widest"
+                className="font-mono text-[11px] uppercase tracking-widest truncate"
                 style={{ color: 'var(--ink-muted)' }}
               >
-                04 // STRUCTURED TIMELINE &amp; AVAILABILITY PLANNER
+                04 // DAYFLOW
               </span>
               {isSelectedToday && viewMode === 'day' && (
                 <span
-                  className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase font-semibold border"
+                  className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase font-semibold border shrink-0"
                   style={{
                     color: 'var(--status-ok)',
                     borderColor: 'var(--status-ok)',
                     backgroundColor: 'rgba(16, 185, 129, 0.1)',
                   }}
                 >
-                  LIVE TODAY
+                  TODAY
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-3 mt-1">
-              <h1 className="text-xl sm:text-2xl font-semibold heading-tight">
-                Dayflow — {headerTitle}
+            <div className="flex flex-wrap items-center gap-2.5 mt-1 min-w-0">
+              <h1 className="text-lg sm:text-2xl font-semibold heading-tight break-words min-w-0">
+                {headerTitle}
               </h1>
               {currentStatusMeta && viewMode === 'day' && (
                 <span
@@ -725,7 +725,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
           </div>
 
           {/* Right Controls: Segmented View Switcher + Today + Prev/Next + Gear Config + Add */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             {/* Segmented Toggle: Day | Week | Month */}
             <div
               className="inline-flex rounded-lg border p-0.5 font-mono text-xs"
@@ -1011,8 +1011,8 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
       </div>
 
       {/* MAIN BODY: LEFT TIMELINE/CALENDAR + RIGHT COLLAPSIBLE INBOX TRAY */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className={inboxOpen ? 'lg:col-span-8 xl:col-span-9 min-w-0' : 'lg:col-span-12 min-w-0'}>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start min-w-0 max-w-full">
+        <div className={inboxOpen ? 'lg:col-span-8 xl:col-span-9 min-w-0 max-w-full' : 'lg:col-span-12 min-w-0 max-w-full'}>
           {/* ==================== VIEW 1: DAY VIEW ==================== */}
           {viewMode === 'day' && (() => {
             const scheduledStreamItems = dayStreamItems.filter(
@@ -1020,17 +1020,17 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
             );
 
             return (
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start min-w-0 max-w-full">
                 {/* Left Panel: Proportional Daily Timetable (Scheduled Blocks Only) */}
-                <div className="xl:col-span-8 arch-panel rounded-xl p-4 sm:p-5 space-y-3 min-w-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border-hairline)' }}>
+                <div className="xl:col-span-8 arch-panel rounded-xl p-3.5 sm:p-5 space-y-3 min-w-0 max-w-full overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 min-w-0" style={{ borderColor: 'var(--border-hairline)' }}>
                     <div className="min-w-0">
                       <span className="font-mono text-[10px] uppercase tracking-widest block" style={{ color: 'var(--ink-muted)' }}>
-                        PROPORTIONAL DAILY TIMETABLE
+                        TIMETABLE
                       </span>
                       <h2 className="text-sm font-mono font-semibold mt-0.5 truncate">
                         {selectedDateKey} // {scheduledStreamItems.length}{' '}
-                        {scheduledStreamItems.length === 1 ? 'block' : 'blocks'} scheduled
+                        {scheduledStreamItems.length === 1 ? 'block' : 'blocks'}
                       </h2>
                     </div>
                     <button
@@ -1038,7 +1038,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                       onClick={() => openQuickAdd({ dateKey: selectedDateKey, kind: 'class' })}
                       className="arch-btn-ghost px-2.5 py-1 rounded text-[11px] font-mono"
                     >
-                      + Add Recurring Class
+                      + Class
                     </button>
                   </div>
 
@@ -1067,16 +1067,13 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
 
                   {scheduledStreamItems.length === 0 ? (
                     <div
-                      className="p-6 rounded-xl border border-dashed text-center space-y-2"
+                      className="p-5 rounded-xl border border-dashed text-center space-y-2.5"
                       style={{ borderColor: 'var(--border-elevated)', backgroundColor: 'var(--bg-canvas)' }}
                     >
                       <div className="font-mono text-xs font-semibold" style={{ color: 'var(--ink-secondary)' }}>
-                        NO CLASSES OR TASKS SCHEDULED
+                        NO BLOCKS
                       </div>
-                      <p className="text-[11px] font-mono" style={{ color: 'var(--ink-muted)' }}>
-                        Add a block directly or slot work into one of the free-time gaps.
-                      </p>
-                      <div className="pt-1">
+                      <div className="pt-0.5">
                         <button
                           type="button"
                           onClick={() => openQuickAdd({ dateKey: selectedDateKey })}
@@ -1244,18 +1241,18 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                 </div>
 
                 {/* Right Panel: In-Between Free Gaps */}
-                <div className="xl:col-span-4 arch-panel rounded-xl p-4 space-y-3 min-w-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border-hairline)' }}>
+                <div className="xl:col-span-4 arch-panel rounded-xl p-3.5 sm:p-4 space-y-3 min-w-0 max-w-full overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 min-w-0" style={{ borderColor: 'var(--border-hairline)' }}>
                     <div className="min-w-0">
                       <span className="font-mono text-[10px] uppercase tracking-widest block" style={{ color: 'var(--ink-muted)' }}>
-                        IN-BETWEEN FREE GAPS
+                        FREE GAPS
                       </span>
                       <h3 className="text-sm font-mono font-semibold mt-0.5 truncate" style={{ color: 'var(--status-ok)' }}>
                         {activeDaySummary.freeSummaryLabel}
                       </h3>
                     </div>
                     <span
-                      className="px-2 py-0.5 rounded text-[10px] font-mono border tabular-nums"
+                      className="px-2 py-0.5 rounded text-[10px] font-mono border tabular-nums shrink-0"
                       style={{ borderColor: 'var(--border-hairline)', color: 'var(--ink-secondary)' }}
                     >
                       {activeDaySummary.gaps.length} {activeDaySummary.gaps.length === 1 ? 'gap' : 'gaps'}
@@ -1264,15 +1261,12 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
 
                   {activeDaySummary.gaps.length === 0 ? (
                     <div
-                      className="p-5 rounded-xl border border-dashed text-center space-y-1"
+                      className="p-4 rounded-xl border border-dashed text-center"
                       style={{ borderColor: 'var(--border-elevated)', backgroundColor: 'var(--bg-canvas)' }}
                     >
                       <div className="font-mono text-xs font-semibold" style={{ color: 'var(--ink-secondary)' }}>
                         Fully booked
                       </div>
-                      <p className="text-[11px] font-mono" style={{ color: 'var(--ink-muted)' }}>
-                        No open free-time gaps remain within waking hours.
-                      </p>
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -1347,19 +1341,19 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
 
           {/* ==================== VIEW 2: WEEK VIEW (7-COLUMN AVAILABILITY) ==================== */}
           {viewMode === 'week' && (
-            <div className="arch-panel rounded-xl p-4 sm:p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: 'var(--border-hairline)' }}>
-                <div>
+            <div className="arch-panel rounded-xl p-3.5 sm:p-5 space-y-4 min-w-0 max-w-full overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 min-w-0" style={{ borderColor: 'var(--border-hairline)' }}>
+                <div className="min-w-0">
                   <span className="font-mono text-[10px] uppercase tracking-widest block" style={{ color: 'var(--ink-muted)' }}>
-                    7-COLUMN WEEKLY BUSY VS. OPEN FREE-TIME OVERVIEW
+                    WEEKLY OVERVIEW
                   </span>
-                  <h2 className="text-sm font-mono font-semibold mt-0.5">
-                    Click any free gap pill to schedule or toggle day status below
+                  <h2 className="text-sm font-mono font-semibold mt-0.5 truncate">
+                    Tap gap to slot
                   </h2>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-7 gap-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-7 gap-2.5 min-w-0 max-w-full">
                 {weekDays.map((wd) => {
                   const sum = getDayAvailabilitySummary(state, wd.key);
                   const isToday = wd.key === todayKey;
@@ -1369,7 +1363,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                   return (
                     <div
                       key={wd.key}
-                      className="rounded-xl border p-2.5 flex flex-col justify-between space-y-2.5"
+                      className="rounded-xl border p-2.5 flex flex-col justify-between space-y-2.5 min-w-0 max-w-full overflow-hidden"
                       style={{
                         backgroundColor: 'var(--bg-canvas)',
                         borderColor: isSelected
@@ -1520,19 +1514,19 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
 
           {/* ==================== VIEW 3: MONTH VIEW (WORKLOAD DENSITY & FREE DAYS) ==================== */}
           {viewMode === 'month' && (
-            <div className="arch-panel rounded-xl p-3 sm:p-5 space-y-4 min-w-0 overflow-hidden">
+            <div className="arch-panel rounded-xl p-3 sm:p-5 space-y-4 min-w-0 max-w-full overflow-hidden">
               {/* Selected Date Inspector Bar in Month View */}
               <div
-                className="p-3 sm:p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 min-w-0"
+                className="p-3 sm:p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 min-w-0 max-w-full"
                 style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-elevated)' }}
               >
                 <div className="space-y-0.5 min-w-0">
                   <div className="font-mono text-[10px] uppercase truncate" style={{ color: 'var(--ink-muted)' }}>
-                    EDITING SELECTED DATE // {selectedDateKey}
+                    {selectedDateKey}
                   </div>
-                  <div className="text-xs font-mono">
+                  <div className="text-xs font-mono truncate">
                     <strong>{activeDaySummary.freeSummaryLabel}</strong> ({activeDaySummary.blocks.length}{' '}
-                    scheduled blocks)
+                    blocks)
                   </div>
                 </div>
 
@@ -1728,26 +1722,24 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
           )}
         </div>
 
-        {/* 4. RIGHT SIDEBAR IN DAYFLOW: + NEW EXAM / ASSIGNMENT (AS IN IMAGE 1) & INBOX */}
+        {/* 4. RIGHT SIDEBAR IN DAYFLOW: EXAMS / SUBMISSIONS & INBOX */}
         {inboxOpen && (
           <div
-            className="lg:col-span-4 xl:col-span-3 arch-panel rounded-xl p-4 sm:p-5 space-y-3 min-w-0"
+            className="lg:col-span-4 xl:col-span-3 arch-panel rounded-xl p-3.5 sm:p-5 space-y-3 min-w-0 max-w-full overflow-hidden"
             data-testid="dayflow-right-slidebar"
           >
             {/* Segmented Slide-Bar Switcher: Exams & Submissions vs. Inbox */}
-            <div className="space-y-2.5 border-b pb-3" style={{ borderColor: 'var(--border-hairline)' }}>
-              <div className="flex items-center justify-between gap-2">
+            <div className="space-y-2.5 border-b pb-3 min-w-0" style={{ borderColor: 'var(--border-hairline)' }}>
+              <div className="flex items-center justify-between gap-2 min-w-0">
                 <span className="font-mono text-[10px] uppercase tracking-widest min-w-0 truncate" style={{ color: 'var(--ink-muted)' }}>
-                  {rightSlideTab === 'submissions'
-                    ? 'CLOSEST WINDOW // EXAMS & SUBMISSIONS'
-                    : 'UNSCHEDULED BACKLOG // INBOX'}
+                  {rightSlideTab === 'submissions' ? 'CLOSEST WINDOW' : 'INBOX'}
                 </span>
                 <button
                   type="button"
                   onClick={() => setInboxOpen(false)}
                   className="arch-btn-ghost px-2 py-0.5 rounded text-[10px] font-mono shrink-0"
                 >
-                  Slide Out &rarr;
+                  Hide &rarr;
                 </button>
               </div>
 
@@ -1869,7 +1861,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                     </div>
 
                     {/* Given Date & Deadline Date */}
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 min-w-0">
                       <div className="min-w-0">
                         <label className="block font-mono text-[9px] uppercase mb-0.5" style={{ color: 'var(--ink-muted)' }}>
                           Given Date
@@ -1879,7 +1871,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                           data-testid="subm-given-date"
                           value={submGivenDate}
                           onChange={(e) => setSubmGivenDate(e.target.value)}
-                          className="w-full min-w-0 arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
+                          className="w-full min-w-0 max-w-full arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
                         />
                       </div>
                       <div className="min-w-0">
@@ -1891,33 +1883,33 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                           data-testid="subm-due-date"
                           value={submDueDate}
                           onChange={(e) => setSubmDueDate(e.target.value)}
-                          className="w-full min-w-0 arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
+                          className="w-full min-w-0 max-w-full arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
                         />
                       </div>
                     </div>
 
                     {/* Deadline Time & Duration */}
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 min-w-0">
                       <div className="min-w-0">
                         <label className="block font-mono text-[9px] uppercase mb-0.5" style={{ color: 'var(--ink-muted)' }}>
-                          Deadline / Exam Time
+                          Due Time
                         </label>
                         <input
                           type="time"
                           data-testid="subm-due-time"
                           value={submDueTime}
                           onChange={(e) => setSubmDueTime(e.target.value)}
-                          className="w-full min-w-0 arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
+                          className="w-full min-w-0 max-w-full arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
                         />
                       </div>
                       <div className="min-w-0">
                         <label className="block font-mono text-[9px] uppercase mb-0.5" style={{ color: 'var(--ink-muted)' }}>
-                          Block Duration
+                          Duration
                         </label>
                         <select
                           value={submDuration}
                           onChange={(e) => setSubmDuration(Number(e.target.value))}
-                          className="w-full min-w-0 arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
+                          className="w-full min-w-0 max-w-full arch-input rounded-md px-2 py-1 text-[11px] font-mono tabular-nums"
                         >
                           {DURATION_PRESETS.map((p) => (
                             <option key={p.min} value={p.min}>
@@ -1963,11 +1955,8 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                     style={{ borderColor: 'var(--border-elevated)' }}
                   >
                     <div className="font-mono text-xs" style={{ color: 'var(--ink-muted)' }}>
-                      NO EXAMS OR SUBMISSIONS QUEUED
+                      NO SUBMISSIONS
                     </div>
-                    <p className="text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                      Track assignments, labs, or exams ranked by closest deadline window.
-                    </p>
                     {!submFormOpen && (
                       <button
                         type="button"
@@ -1982,14 +1971,14 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-1.5 max-h-[320px] overflow-y-auto pr-1" data-testid="dayflow-submissions-list">
+                  <div className="space-y-1.5 max-h-[320px] overflow-y-auto pr-1 min-w-0" data-testid="dayflow-submissions-list">
                     {sortedSubmissions.map((sub) => {
                       const win = getSubmissionWindowTelemetry(sub, todayKey, nowMinutes);
                       return (
                         <div
                           key={sub.id}
                           data-testid="dayflow-submission-card"
-                          className="p-2.5 rounded-lg border space-y-1.5 transition"
+                          className="p-2.5 rounded-lg border space-y-1.5 transition min-w-0 max-w-full overflow-hidden"
                           style={{
                             backgroundColor: 'var(--bg-canvas)',
                             borderTopColor: editingSubmId === sub.id ? '#F59E0B' : 'var(--border-hairline)',
@@ -2165,24 +2154,21 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
 
                 {state.inbox.length === 0 ? (
                   <div
-                    className="p-4 rounded-lg border border-dashed text-center space-y-1"
+                    className="p-4 rounded-lg border border-dashed text-center"
                     style={{ borderColor: 'var(--border-elevated)' }}
                   >
                     <div className="font-mono text-xs" style={{ color: 'var(--ink-muted)' }}>
                       INBOX CLEAR
                     </div>
-                    <p className="text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                      Dump tasks without a time here, then click &ldquo;Slot into Gap&rdquo; to place them into open free time.
-                    </p>
                   </div>
                 ) : (
-                  <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                  <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1 min-w-0">
                     {state.inbox.map((item) => {
                       const cat = getCategoryMeta(item.category);
                       return (
                         <div
                           key={item.id}
-                          className="p-3 rounded-lg border space-y-2"
+                          className="p-3 rounded-lg border space-y-2 min-w-0 max-w-full overflow-hidden"
                           style={{
                             backgroundColor: 'var(--bg-canvas)',
                             borderTopColor: 'var(--border-hairline)',
@@ -2192,9 +2178,9 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
                             borderLeftColor: cat.color,
                           }}
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <div className="text-xs font-semibold">{item.title}</div>
+                          <div className="flex items-start justify-between gap-2 min-w-0">
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold truncate">{item.title}</div>
                               <div className="font-mono text-[10px] mt-0.5" style={{ color: 'var(--ink-muted)' }}>
                                 {cat.label} &bull; {formatDurationCompact(item.durationMin)}
                               </div>
@@ -2582,7 +2568,7 @@ export const DayflowView: React.FC<DayflowViewProps> = ({
 
               {state.recurringClasses.length === 0 ? (
                 <div className="p-3 rounded border border-dashed text-center font-mono text-xs" style={{ color: 'var(--ink-muted)' }}>
-                  No recurring weekly classes configured yet.
+                  No recurring classes
                 </div>
               ) : (
                 <div className="space-y-2 max-h-56 overflow-y-auto pr-1">

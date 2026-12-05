@@ -47,9 +47,9 @@ const RANGE_OPTIONS: { value: RangeDays; label: string }[] = [
 ];
 
 const MODE_OPTIONS: { value: ChartViewMode; label: string }[] = [
-  { value: 'daily', label: 'Daily Trend' },
-  { value: 'rate', label: 'Completion Rate' },
-  { value: 'weekday', label: 'Weekday Rhythm' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'rate', label: 'Rate' },
+  { value: 'weekday', label: 'Weekday' },
 ];
 
 interface TooltipPayloadEntry {
@@ -212,7 +212,7 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
 
   const showingSample = !hasRealData && Boolean(sampleData);
   const showingEmpty = !hasRealData && !showingSample;
-  const chartHeight = compact ? 236 : 276;
+  const chartHeightClass = compact ? 'h-[160px] sm:h-[200px]' : 'h-[160px] sm:h-[220px]';
 
   const TrendIcon =
     summary.trendDirection === 'up'
@@ -223,10 +223,10 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
 
   const trendText =
     summary.trendDirection === 'up'
-      ? `+${summary.trendDeltaPct}% vs prior half`
+      ? `+${summary.trendDeltaPct}% vs prior`
       : summary.trendDirection === 'down'
-      ? `${summary.trendDeltaPct}% vs prior half`
-      : 'Steady pace';
+      ? `${summary.trendDeltaPct}% vs prior`
+      : 'Steady';
 
   const trendColor =
     summary.trendDirection === 'up'
@@ -242,39 +242,35 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
       data-mode={chartMode}
       data-range={rangeDays}
       data-sample={showingSample ? 'true' : 'false'}
-      className="arch-panel rounded-xl p-5 space-y-5"
+      className="arch-panel rounded-xl p-3.5 sm:p-5 space-y-4 sm:space-y-5 w-full max-w-full overflow-hidden"
     >
       {/* Header Row */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 min-w-0">
+        <div className="min-w-0 flex flex-wrap items-center gap-2">
           <h2 className="text-base font-semibold heading-tight" style={{ color: 'var(--ink-primary)' }}>
-            Task Completion Trends
+            Completion Trends
           </h2>
-          <p className="text-xs mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5" style={{ color: 'var(--ink-muted)' }}>
-            <span>Missions, schedule blocks, and submissions</span>
-            {showingSample && (
-              <>
-                <span aria-hidden="true">&middot;</span>
-                <span style={{ color: 'var(--status-warn)' }}>Sample preview</span>
-                <button
-                  type="button"
-                  onClick={() => setUseSamplePreview(false)}
-                  className="underline hover:opacity-80 cursor-pointer whitespace-nowrap shrink-0"
-                  style={{ color: 'var(--ink-primary)' }}
-                >
-                  Exit preview
-                </button>
-              </>
-            )}
-          </p>
+          {showingSample && (
+            <div className="flex items-center gap-2 text-xs font-mono">
+              <span style={{ color: 'var(--status-warn)' }}>Sample</span>
+              <button
+                type="button"
+                onClick={() => setUseSamplePreview(false)}
+                className="underline hover:opacity-80 cursor-pointer whitespace-nowrap"
+                style={{ color: 'var(--ink-primary)' }}
+              >
+                Exit
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Interactive Controls: Mode Tabs + Range Selector */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
           <div
             role="tablist"
             aria-label="Productivity chart view"
-            className="inline-flex items-center p-0.5 rounded-lg border"
+            className="inline-flex items-center p-0.5 rounded-lg border max-w-full overflow-x-auto no-scrollbar"
             style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
           >
             {MODE_OPTIONS.map((opt) => {
@@ -286,7 +282,7 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setChartMode(opt.value)}
-                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                     active ? 'arch-btn-primary' : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
@@ -310,7 +306,7 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setRangeDays(opt.value)}
-                  className={`px-2.5 py-1.5 rounded-md font-mono text-xs tabular-nums whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-md font-mono text-xs tabular-nums whitespace-nowrap transition-colors cursor-pointer ${
                     active ? 'arch-btn-primary' : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
@@ -340,13 +336,13 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
           </div>
           <div className="inline-flex items-center gap-1 text-xs mt-0.5 font-mono tabular-nums" style={{ color: trendColor }}>
             <TrendIcon size={12} className="shrink-0" aria-hidden="true" />
-            <span>{showingEmpty ? 'No activity yet' : trendText}</span>
+            <span>{showingEmpty ? 'No data' : trendText}</span>
           </div>
         </div>
 
         <div className="lg:py-3 lg:px-4">
           <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-            Daily Average
+            Daily Avg
           </div>
           <div
             className="font-mono text-2xl font-semibold tabular-nums mt-1"
@@ -357,14 +353,14 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
           </div>
           <div className="text-xs mt-0.5 font-mono tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
             {summary.bestDay
-              ? `Best: ${summary.bestDay.completed} on ${summary.bestDay.label}`
-              : 'Tasks per day'}
+              ? `Best: ${summary.bestDay.completed} (${summary.bestDay.label})`
+              : 'Per day'}
           </div>
         </div>
 
         <div className="lg:py-3 lg:px-4">
           <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-            Completion Rate
+            Rate
           </div>
           <div
             className="font-mono text-2xl font-semibold tabular-nums mt-1"
@@ -375,14 +371,14 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
           </div>
           <div className="text-xs mt-0.5 font-mono tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
             {summary.totalTracked > 0
-              ? `${summary.totalCompleted} of ${summary.totalTracked} tracked`
-              : '0 tasks in window'}
+              ? `${summary.totalCompleted}/${summary.totalTracked}`
+              : '0 tasks'}
           </div>
         </div>
 
         <div className="lg:py-3 lg:pl-4">
           <div className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-            Peak Weekday
+            Peak Day
           </div>
           <div
             className="font-mono text-2xl font-semibold tabular-nums mt-1"
@@ -393,8 +389,8 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
           </div>
           <div className="text-xs mt-0.5 font-mono tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
             {summary.peakWeekday
-              ? `${summary.peakWeekday.avgCompleted.toFixed(1)} avg · ${summary.activeStreakDays}d streak`
-              : `${summary.activeStreakDays}d active streak`}
+              ? `${summary.peakWeekday.avgCompleted.toFixed(1)} avg · ${summary.activeStreakDays}d`
+              : `${summary.activeStreakDays}d streak`}
           </div>
         </div>
       </div>
@@ -402,78 +398,73 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
       {/* Chart Viewport or Empty State */}
       {showingEmpty ? (
         <div
-          className="rounded-lg border px-6 py-10 text-center arch-dot-matrix flex flex-col items-center justify-center gap-3"
-          style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', minHeight: chartHeight }}
+          className={`rounded-lg border px-4 py-6 text-center arch-dot-matrix flex flex-col items-center justify-center gap-3 w-full max-w-full overflow-hidden ${chartHeightClass}`}
+          style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
         >
           <div
-            className="w-10 h-10 rounded-lg border flex items-center justify-center"
+            className="w-9 h-9 rounded-lg border flex items-center justify-center"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-elevated)', color: 'var(--ink-secondary)' }}
           >
-            <BarChart3 size={18} aria-hidden="true" />
+            <BarChart3 size={16} aria-hidden="true" />
           </div>
-          <div className="space-y-1 max-w-md">
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--ink-primary)' }}>
-              No completed tasks in the last {rangeDays} days
-            </h3>
-            <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-              Complete missions, Dayflow schedule blocks, or assignment submissions to plot your daily output curve, 3-day moving average, and peak weekday patterns.
-            </p>
+          <div className="text-xs font-mono uppercase tracking-wider" style={{ color: 'var(--ink-primary)' }}>
+            No activity ({rangeDays}d)
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onClick={() => setUseSamplePreview(true)}
-              className="arch-btn-primary px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+              className="arch-btn-primary px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer"
             >
-              Preview Sample Trends
+              Sample Preview
             </button>
             {onAddTask && (
               <button
                 type="button"
                 onClick={onAddTask}
-                className="arch-btn-ghost px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                className="arch-btn-ghost px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer"
               >
-                Log First Mission
+                + Mission
               </button>
             )}
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3 min-w-0 max-w-full">
           {/* Quiet Inline Legend */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--ink-secondary)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs min-w-0" style={{ color: 'var(--ink-secondary)' }}>
             {chartMode === 'daily' && (
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: '#10B981' }} />
-                  <span>Completed</span>
+                  <span>Done</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ backgroundColor: 'var(--border-strong)' }} />
-                  <span>Open / Due</span>
+                  <span>Open</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3.5 h-0.5 inline-block" style={{ backgroundColor: '#F59E0B' }} />
-                  <span>3-Day Rolling Avg</span>
+                  <span className="w-3 h-0.5 inline-block" style={{ backgroundColor: '#F59E0B' }} />
+                  <span>3d Avg</span>
                 </span>
               </div>
             )}
             {chartMode === 'rate' && (
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <span className="inline-flex items-center gap-1.5">
                   <Activity size={13} aria-hidden="true" style={{ color: '#10B981' }} />
-                  <span>Daily Completion Rate (%)</span>
+                  <span>Rate (%)</span>
                 </span>
                 <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                  Target reference: 75%
+                  75% target
                 </span>
               </div>
             )}
             {chartMode === 'weekday' && (
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <span className="inline-flex items-center gap-1.5">
                   <CalendarDays size={13} aria-hidden="true" style={{ color: '#10B981' }} />
-                  <span>Average tasks completed by weekday ({rangeDays}-day window)</span>
+                  <span>Weekday Avg ({rangeDays}d)</span>
                 </span>
               </div>
             )}
@@ -483,12 +474,12 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
           </div>
 
           {/* Recharts Canvas */}
-          <div style={{ width: '100%', height: chartHeight }} data-testid="recharts-container">
+          <div className={`w-full max-w-full overflow-hidden ${chartHeightClass}`} data-testid="recharts-container">
             <ResponsiveContainer width="100%" height="100%">
               {chartMode === 'daily' ? (
                 <ComposedChart
                   data={activeSeries}
-                  margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+                  margin={{ top: 8, right: 6, left: -20, bottom: 0 }}
                 >
                   <CartesianGrid
                     stroke="var(--border-hairline)"
@@ -497,15 +488,16 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
                   />
                   <XAxis
                     dataKey="label"
-                    tick={{ fill: 'var(--ink-muted)', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' }}
+                    tick={{ fill: 'var(--ink-muted)', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}
                     axisLine={{ stroke: 'var(--border-hairline)' }}
                     tickLine={false}
                     interval="preserveStartEnd"
-                    minTickGap={28}
+                    minTickGap={24}
                   />
                   <YAxis
+                    width={36}
                     allowDecimals={false}
-                    tick={{ fill: 'var(--ink-muted)', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' }}
+                    tick={{ fill: 'var(--ink-muted)', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -549,7 +541,7 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
               ) : chartMode === 'rate' ? (
                 <AreaChart
                   data={activeSeries}
-                  margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+                  margin={{ top: 8, right: 6, left: -12, bottom: 0 }}
                 >
                   <defs>
                     <linearGradient id="fluxCompletionRateFill" x1="0" y1="0" x2="0" y2="1">
@@ -564,16 +556,17 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
                   />
                   <XAxis
                     dataKey="label"
-                    tick={{ fill: 'var(--ink-muted)', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' }}
+                    tick={{ fill: 'var(--ink-muted)', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}
                     axisLine={{ stroke: 'var(--border-hairline)' }}
                     tickLine={false}
                     interval="preserveStartEnd"
-                    minTickGap={28}
+                    minTickGap={24}
                   />
                   <YAxis
+                    width={42}
                     domain={[0, 100]}
                     tickFormatter={(v) => `${v}%`}
-                    tick={{ fill: 'var(--ink-muted)', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' }}
+                    tick={{ fill: 'var(--ink-muted)', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -598,7 +591,7 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
               ) : (
                 <BarChart
                   data={weekdayPattern}
-                  margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+                  margin={{ top: 8, right: 6, left: -20, bottom: 0 }}
                 >
                   <CartesianGrid
                     stroke="var(--border-hairline)"
@@ -607,13 +600,15 @@ export const TaskCompletionTrends: React.FC<TaskCompletionTrendsProps> = ({
                   />
                   <XAxis
                     dataKey="weekday"
-                    tick={{ fill: 'var(--ink-muted)', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' }}
+                    tick={{ fill: 'var(--ink-muted)', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}
                     axisLine={{ stroke: 'var(--border-hairline)' }}
                     tickLine={false}
+                    interval={0}
                   />
                   <YAxis
+                    width={36}
                     allowDecimals={false}
-                    tick={{ fill: 'var(--ink-muted)', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' }}
+                    tick={{ fill: 'var(--ink-muted)', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}
                     axisLine={false}
                     tickLine={false}
                   />

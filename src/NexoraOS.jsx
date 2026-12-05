@@ -42,6 +42,8 @@ import {
 } from "./components/VoiceHud";
 import { TaskCompletionTrends } from "./components/TaskCompletionTrends";
 import { MobileTabletNav } from "./components/MobileTabletNav";
+import { SignalNoiseProtocol } from "./components/SignalNoiseProtocol";
+import { VisualDirectionBoard } from "./components/VisualDirectionBoard";
 import fluxBus, { FLUX_EVENTS, FLUX_STATUSES, FLUX_STORAGE_KEYS, getTodayKey } from "./flux-bus.js";
 
 const NexoraContext = createContext(null);
@@ -318,12 +320,9 @@ const NexoraContext = createContext(null);
             {code || 'SYS.EMPTY // ZERO_RECORDS'}
           </span>
         </div>
-        <h3 className="text-sm font-semibold heading-tight mb-1" style={{ color: 'var(--ink-primary)' }}>
+        <h3 className="text-sm font-semibold heading-tight mb-2" style={{ color: 'var(--ink-primary)' }}>
           {title}
         </h3>
-        <p className="text-xs max-w-md mx-auto leading-relaxed" style={{ color: 'var(--ink-secondary)' }}>
-          {subtitle}
-        </p>
         <div className="max-w-xs mx-auto">
           <SegmentedTelemetryBar pct={0} segments={10} />
         </div>
@@ -1245,7 +1244,7 @@ const NexoraContext = createContext(null);
                     Current state: <strong style={{ color: activeOpt.color }}>{activeOpt.label}</strong> &bull; {activeOpt.hint}
                   </>
                 ) : (
-                  'Tap your current cognitive bandwidth — auto-syncs across Home, Focus & Pulse'
+                  '1-tap state sync'
                 )}
               </div>
             </div>
@@ -1310,90 +1309,27 @@ const NexoraContext = createContext(null);
     // 5. MAIN NEXORA VIEWS
       // VIEW 1: TODAY (Telemetry Workbench + Executive Lab)
       const DashboardView = () => {
-        const { awardXP, completeMission, data, focusLabel, focusMinutes, notify, secondsLeft, setActiveTab, setData, setProfileModal, setTodayHubTab, telemetry, timerRunning, todayHubTab } = useContext(NexoraContext);
-        const [quickType, setQuickType] = useState('mission');
-        const [quickTitle, setQuickTitle] = useState('');
-        const [quickMeta, setQuickMeta] = useState('');
+        const {
+          awardXP,
+          blockitLocked,
+          data,
+          focusLabel,
+          focusMinutes,
+          notify,
+          secondsLeft,
+          setActiveTab,
+          setBlockitLocked,
+          setData,
+          setFocusMinutes,
+          setProfileModal,
+          setSecondsLeft,
+          setTimerRunning,
+          setTodayHubTab,
+          telemetry,
+          timerRunning,
+          todayHubTab
+        } = useContext(NexoraContext);
         const [newHabitName, setNewHabitName] = useState('');
-        const [isMobileVoiceDisabled, setIsMobileVoiceDisabled] = useState(() => isMobileVoiceHudDisabled());
-        const [quickScratchpad, setQuickScratchpad] = useState(() => {
-          try {
-            return localStorage.getItem('FLUX_QUICK_SCRATCHPAD_V1') || '';
-          } catch {
-            return '';
-          }
-        });
-        const liveNoteRef = useRef(null);
-
-        useEffect(() => {
-          try {
-            localStorage.setItem('FLUX_QUICK_SCRATCHPAD_V1', quickScratchpad);
-          } catch {}
-        }, [quickScratchpad]);
-
-        useEffect(() => {
-          if (liveNoteRef.current) {
-            try {
-              liveNoteRef.current.textContent = localStorage.getItem('FLUX_LIVE_NOTEPAD_V1') || '';
-            } catch {}
-          }
-        }, [todayHubTab]);
-
-        useEffect(() => {
-          const checkMobileVoice = () => setIsMobileVoiceDisabled(isMobileVoiceHudDisabled());
-          checkMobileVoice();
-          window.addEventListener('resize', checkMobileVoice);
-          const mql = typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)') : null;
-          if (mql && typeof mql.addEventListener === 'function') {
-            mql.addEventListener('change', checkMobileVoice);
-          }
-          return () => {
-            window.removeEventListener('resize', checkMobileVoice);
-            if (mql && typeof mql.removeEventListener === 'function') {
-              mql.removeEventListener('change', checkMobileVoice);
-            }
-          };
-        }, []);
-
-        const handleQuickCapture = (e) => {
-          e.preventDefault();
-          if (!quickTitle.trim()) return;
-          playTactileClick(data.profile.soundEnabled, 880, 14);
-          const today = getTodayKey();
-
-          if (quickType === 'mission') {
-            const newTask = {
-              id: 't-' + Date.now(),
-              title: quickTitle.trim(),
-              category: 'Engineering',
-              priority: 'High',
-              status: 'Pending',
-              dueDate: quickMeta.trim() || today,
-              createdAt: today,
-              completedAt: null,
-              bounty: 0,
-              completed: false,
-              rewardClaimed: false
-            };
-            setData((prev) => ({ ...prev, tasks: [newTask, ...prev.tasks] }));
-            notify('Mission queued in Mission Control');
-          } else if (quickType === 'subject') {
-            const newSub = {
-              id: 'sub-' + Date.now(),
-              code: (quickMeta.trim() || 'CS-101').toUpperCase(),
-              name: quickTitle.trim(),
-              attended: 0,
-              total: 0,
-              targetPct: 75,
-              examDate: today,
-              topics: []
-            };
-            setData((prev) => ({ ...prev, subjects: [...prev.subjects, newSub] }));
-            notify('Course added to Academy Matrix');
-          }
-          setQuickTitle('');
-          setQuickMeta('');
-        };
 
         const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
         const ss = String(secondsLeft % 60).padStart(2, '0');
@@ -1412,12 +1348,10 @@ const NexoraContext = createContext(null);
           setData((prev) => ({ ...prev, top3: { date: todayKey, items } }));
         };
 
-        // Sync with Dayflow Exams & Assignment Submissions for Today 2-slide card & Priority Mission Queue
+        // Sync with Dayflow Exams & Assignment Submissions for Today 2-slide card
         const [dfState, setDfState] = useState(() => loadDayflowState());
         const [todayCardSlide, setTodayCardSlide] = useState('top3'); // 'top3' | 'submissions'
-        const [homeStream, setHomeStream] = useState(() => fluxBus.getHomeStream(10));
         const [busHabits, setBusHabits] = useState(() => fluxBus.getHabitCheckins());
-        const [busQuota, setBusQuota] = useState(() => fluxBus.getDeepWorkQuota());
 
         useEffect(() => {
           const refreshDf = () => setDfState(loadDayflowState());
@@ -1430,22 +1364,11 @@ const NexoraContext = createContext(null);
         }, []);
 
         useEffect(() => {
-          const refreshStream = () => setHomeStream(fluxBus.getHomeStream(10));
           const refreshHabits = () => setBusHabits(fluxBus.getHabitCheckins());
-          const refreshQuota = () => setBusQuota(fluxBus.getDeepWorkQuota());
-          const refreshAll = () => {
-            refreshStream();
-            refreshHabits();
-            refreshQuota();
-          };
-          const offStream = fluxBus.on(FLUX_EVENTS.HOME_STREAM_UPDATED, refreshStream);
           const offHabit = fluxBus.on(FLUX_EVENTS.HABIT_CHECKED_IN, refreshHabits);
-          const offQuota = fluxBus.on(FLUX_EVENTS.DEEP_WORK_UPDATED, refreshQuota);
-          const offReset = fluxBus.on(FLUX_EVENTS.STATE_RESET, refreshAll);
+          const offReset = fluxBus.on(FLUX_EVENTS.STATE_RESET, refreshHabits);
           return () => {
-            offStream();
             offHabit();
-            offQuota();
             offReset();
           };
         }, []);
@@ -1458,15 +1381,6 @@ const NexoraContext = createContext(null);
         const pendingTodaySubmissions = useMemo(
           () => sortedTodaySubmissions.filter((s) => !s.completed),
           [sortedTodaySubmissions]
-        );
-        // Nearby submissions/exams (overdue, due today, or within 7 days)
-        const nearbyTodaySubmissions = useMemo(
-          () =>
-            pendingTodaySubmissions.filter((s) => {
-              const win = getSubmissionWindowTelemetry(s, todayKey, nowMinsToday);
-              return win.daysRemaining <= 7;
-            }),
-          [pendingTodaySubmissions, todayKey, nowMinsToday]
         );
 
         const commitDayflowUpdate = (nextDf) => {
@@ -1581,7 +1495,7 @@ const NexoraContext = createContext(null);
               <div>
                 <div className="font-mono text-[11px] uppercase tracking-[0.14em] flex items-center gap-2" style={{ color: 'var(--ink-muted)' }}>
                   <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
-                  <span>01 // HOME STATUS FEED &bull; {todayKey}</span>
+                  <span>01 // TODAY &bull; {todayKey}</span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-semibold heading-tight mt-1.5" style={{ color: 'var(--ink-primary)' }}>
                   {greeting}, {firstName} &mdash; <span className="font-normal" style={{ color: 'var(--ink-secondary)' }}>{data.profile.semester}</span>
@@ -1614,7 +1528,7 @@ const NexoraContext = createContext(null);
                   className="arch-btn-ghost px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2"
                 >
                   <Icon name="user" size={14} />
-                  <span>Configure Operator</span>
+                  <span>Operator</span>
                 </button>
               </div>
             </div>
@@ -1623,147 +1537,19 @@ const NexoraContext = createContext(null);
               <ExecutiveLabPanel />
             ) : (
               <>
+            {/* 18-Hour Signal vs Noise Protocol (Top Hero Workbench, synced with Top 3 Priorities) */}
+            <SignalNoiseProtocol
+              theme={data.profile.theme}
+              top3Slots={slots}
+              onSyncTop3={(nextSlots) => {
+                setData((prev) => ({
+                  ...prev,
+                  top3: { date: todayKey, items: nextSlots }
+                }));
+              }}
+            />
 
-            {/* 1-Tap 3-State Status Selector ("Sharp" | "Steady" | "Drained") */}
-            <FluxStatusBar source="home" />
-
-            {/* Improvised 4-Column Calibrated KPI Strip */}
-            {(() => {
-              const revTopics = data.revisionTopics || [];
-              const vaultPagesCount = (data.problemPages || []).length;
-              let revDue = 0;
-              let revDone = 0;
-              let revTotal = 0;
-              revTopics.forEach((t) => {
-                (t.reviews || []).forEach((r) => {
-                  revTotal++;
-                  if (r.done) revDone++;
-                  else if (r.date <= todayKey) revDue++;
-                });
-              });
-              const revPct = revTotal > 0 ? Math.round((revDone / revTotal) * 100) : vaultPagesCount > 0 ? 100 : 0;
-              const missionsTotal = telemetry.pendingMissions + telemetry.completedMissions;
-              const missionsPct = missionsTotal > 0 ? Math.round((telemetry.completedMissions / missionsTotal) * 100) : 0;
-              const sessionMins = (data.focusSessions || []).reduce((acc, s) => acc + (Number(s.minutes) || 0), 0);
-              const totalDeepWorkMins = Math.max(sessionMins, Number(busQuota?.completedMinutes) || 0);
-              const kpis = [
-                {
-                  label: 'ATTENDANCE AGGREGATE',
-                  value: `${telemetry.avgAttendance}%`,
-                  sub: `${telemetry.totalAttended} / ${telemetry.totalClasses} sessions logged`,
-                  pct: telemetry.avgAttendance,
-                  target: 'academy'
-                },
-                {
-                  label: 'STUDY VAULT & 1-3-7',
-                  value: `${revDue} DUE`,
-                  sub: `${revTopics.length} topics • ${vaultPagesCount} vault pages`,
-                  pct: revPct,
-                  target: 'study-vault'
-                },
-                {
-                  label: 'ACTIVE MISSIONS',
-                  value: `${telemetry.pendingMissions}`,
-                  sub: `${telemetry.completedMissions} completed total`,
-                  pct: missionsPct,
-                  target: 'missions'
-                },
-                {
-                  label: 'DEEP WORK LOGGED',
-                  value: `${totalDeepWorkMins}m`,
-                  sub: `LVL ${telemetry.level} • ${Number(data.profile.xp) || 0} / ${telemetry.nextThreshold} XP`,
-                  pct: telemetry.xpProgress,
-                  target: 'focus'
-                }
-              ];
-              return (
-                <div
-                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border rounded-xl overflow-hidden"
-                  style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }}
-                  data-testid="dashboard-kpi-strip"
-                >
-                  {kpis.map((kpi, idx) => (
-                    <button
-                      key={kpi.label}
-                      type="button"
-                      onClick={() => setActiveTab(kpi.target)}
-                      className={`text-left p-4 space-y-2 transition-colors hover:bg-white/[0.02] cursor-pointer min-w-0 ${
-                        idx < kpis.length - 1 ? 'border-b lg:border-b-0 lg:border-r' : ''
-                      } ${idx % 2 === 0 ? 'sm:border-r' : ''}`}
-                      style={{ borderColor: 'var(--border-hairline)' }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.14em] truncate" style={{ color: 'var(--ink-muted)' }}>
-                          {kpi.label}
-                        </span>
-                        <span className="font-mono text-xs leading-none shrink-0" style={{ color: 'var(--ink-muted)' }}>+</span>
-                      </div>
-                      <div className="font-mono text-2xl font-semibold tracking-tight tabular-nums" style={{ color: 'var(--ink-primary)' }}>
-                        {kpi.value}
-                      </div>
-                      <div className="font-mono text-[11px] truncate" style={{ color: 'var(--ink-secondary)' }}>
-                        {kpi.sub}
-                      </div>
-                      <div className="pt-1">
-                        <SegmentedTelemetryBar pct={kpi.pct} segments={10} />
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              );
-            })()}
-
-            {/* Live Home Stream Milestone Feed (FluxEventBus Auto-Sync) */}
-            <div className="arch-panel rounded-xl p-4 space-y-3" data-testid="home-stream-feed">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--status-ok)' }} />
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                    LIVE HOME STREAM // MILESTONE FEED
-                  </span>
-                </div>
-                <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                  {homeStream.length} {homeStream.length === 1 ? 'MILESTONE' : 'MILESTONES'}
-                </span>
-              </div>
-              {homeStream.length === 0 ? (
-                <div className="rounded-lg border border-dashed px-3.5 py-2.5 font-mono text-[11px]" style={{ borderColor: 'var(--border-hairline)', color: 'var(--ink-muted)' }}>
-                  Complete a Focus / Blockit timer session to post an automatic milestone card here.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
-                  {homeStream.map((card) => (
-                    <div
-                      key={card.id}
-                      className="rounded-lg border p-3 space-y-1.5"
-                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold truncate" style={{ color: 'var(--ink-primary)' }}>
-                          {card.title}
-                        </span>
-                        {card.streak !== undefined && (
-                          <span className="font-mono text-[10px] px-1.5 py-0.2 rounded border shrink-0 tabular-nums" style={{ color: 'var(--status-ok)', borderColor: 'var(--border-hairline)' }}>
-                            {card.streak}d
-                          </span>
-                        )}
-                      </div>
-                      {card.subtitle && (
-                        <div className="text-[11px] truncate" style={{ color: 'var(--ink-secondary)' }}>
-                          {card.subtitle}
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between font-mono text-[10px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                        <span>{card.timestamp ? new Date(card.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : card.date}</span>
-                        {card.quotaProgress !== undefined && <span>QUOTA {card.quotaProgress}%</span>}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Row 2: Top 3 Priorities / Submissions Slide (2-Slide Hub Switcher) + Habit Dot-Matrix Streak + Countdown Readout */}
+            {/* Row 1: Top 3 Priorities / Submissions Slide (2-Slide Hub Switcher) + Habit Dot-Matrix Streak + Countdown Readout */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
               <div className="md:col-span-2 lg:col-span-5 arch-panel rounded-xl p-5 space-y-3.5 relative">
                 <Crosshair className="absolute top-2.5 right-2.5" />
@@ -1859,14 +1645,11 @@ const NexoraContext = createContext(null);
                     </div>
 
                     {pendingTodaySubmissions.length === 0 ? (
-                      <div className="rounded-lg border p-3.5 space-y-2 arch-dot-matrix" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+                      <div className="rounded-lg border p-3.5 arch-dot-matrix" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
                         <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em]" style={{ color: 'var(--ink-muted)' }}>
-                          <span>SUBMISSION TELEMETRY // 0 NEARBY</span>
+                          <span>SUBMISSIONS // 0 UPCOMING</span>
                           <span style={{ color: 'var(--ink-secondary)' }}>CLEAR</span>
                         </div>
-                        <p className="text-xs" style={{ color: 'var(--ink-secondary)' }}>
-                          No upcoming exams or assignment submissions due. Add them in Dayflow to see closest deadlines here.
-                        </p>
                       </div>
                     ) : (
                       <div className="divide-y max-h-44 overflow-y-auto pr-1">
@@ -1979,8 +1762,8 @@ const NexoraContext = createContext(null);
                         </div>
                       )}
                       {habitStats.length === 0 ? (
-                        <div className="rounded-lg border p-3 text-xs font-mono" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--ink-secondary)' }}>
-                          No habit protocols yet. Add one below to start tracking daily streaks.
+                        <div className="rounded-lg border p-3 text-xs font-mono" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--ink-muted)' }}>
+                          0 HABIT PROTOCOLS
                         </div>
                       ) : (
                         <div className="max-h-36 overflow-y-auto divide-y pr-1">
@@ -2018,7 +1801,7 @@ const NexoraContext = createContext(null);
                         <input
                           value={newHabitName}
                           onChange={(e) => setNewHabitName(e.target.value)}
-                          placeholder="Add habit protocol..."
+                          placeholder="New habit..."
                           className="flex-1 min-w-[120px] arch-input rounded-md px-2.5 py-1 text-xs"
                         />
                         <button type="submit" className="arch-btn-primary px-2.5 py-1 rounded-md text-[11px] font-mono">
@@ -2073,246 +1856,122 @@ const NexoraContext = createContext(null);
               </div>
             </div>
 
-            {/* Row 3: Instant Telemetry Capture + Priority Mission Queue + Deep Work Focus Engine */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 space-y-5">
-                <div className="arch-panel rounded-xl p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                      02 // INSTANT TELEMETRY CAPTURE
-                    </span>
-                    <div className="flex flex-wrap gap-1 p-1 rounded-lg border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
-                      {[
-                        { id: 'mission', label: 'Mission' },
-                        { id: 'subject', label: 'Course' }
-                      ].map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => setQuickType(t.id)}
-                          className={`px-2.5 py-1 rounded-md text-xs font-medium transition ${
-                            quickType === t.id ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
-                          }`}
-                        >
-                          {t.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <form onSubmit={handleQuickCapture} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                    <input
-                      id="flux-quick-capture-input"
-                      value={quickTitle}
-                      onChange={(e) => setQuickTitle(e.target.value)}
-                      placeholder={
-                        quickType === 'subject'
-                          ? 'Course name (e.g., Operating Systems)...'
-                          : 'Mission title (e.g., Complete OS Kernel Lab)...'
-                      }
-                      className="sm:col-span-6 arch-input rounded-lg px-3 py-2 text-xs font-sans"
-                    />
-                    <input
-                      type="text"
-                      value={quickMeta}
-                      onChange={(e) => setQuickMeta(e.target.value)}
-                      placeholder={
-                        quickType === 'subject'
-                          ? 'Code (e.g. CS302)'
-                          : 'Due YYYY-MM-DD (optional)'
-                      }
-                      className="sm:col-span-3 arch-input rounded-lg px-3 py-2 text-xs font-mono tabular-nums"
-                    />
-                    <button
-                      type="submit"
-                      className="sm:col-span-3 arch-btn-primary rounded-lg px-3 py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                    >
-                      <Icon name="plus" size={14} />
-                      <span>Commit</span>
-                    </button>
-                  </form>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
-                    <div>
-                      <label htmlFor="flux-quick-scratchpad" className="font-mono text-[10px] uppercase tracking-wider block mb-1" style={{ color: 'var(--ink-muted)' }}>
-                        QUICK SCRATCHPAD
-                      </label>
-                      <textarea
-                        id="flux-quick-scratchpad"
-                        aria-label="Quick Scratchpad"
-                        rows={2}
-                        placeholder={isMobileVoiceDisabled ? 'Quick scratchpad note...' : 'Scratchpad note (press Ctrl+Space to dictate)...'}
-                        value={quickScratchpad}
-                        onChange={(e) => setQuickScratchpad(e.target.value)}
-                        className="w-full arch-input rounded-lg px-3 py-1.5 text-xs font-sans resize-none"
-                      />
-                    </div>
-                    <div>
-                      <span className="font-mono text-[10px] uppercase tracking-wider block mb-1" style={{ color: 'var(--ink-muted)' }}>
-                        LIVE NOTE PAD
-                      </span>
-                      <div
-                        ref={liveNoteRef}
-                        id="flux-contenteditable-note"
-                        role="textbox"
-                        aria-label="Live Note Pad"
-                        contentEditable={true}
-                        suppressContentEditableWarning={true}
-                        onInput={(e) => {
-                          try {
-                            localStorage.setItem('FLUX_LIVE_NOTEPAD_V1', e.currentTarget.textContent || '');
-                          } catch {}
-                        }}
-                        data-placeholder={isMobileVoiceDisabled ? 'Type a persistent quick note...' : 'Click & press Ctrl+Space to dictate...'}
-                        className="w-full min-h-[50px] arch-input rounded-lg px-3 py-1.5 text-xs font-sans focus:outline-none"
-                      />
-                    </div>
-                  </div>
+            {/* Row 2: Expanded Focus Timer & Noise Cancellation (Side-by-Side) */}
+            <div className="arch-panel rounded-xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3" style={{ borderColor: 'var(--border-hairline)' }}>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: timerRunning ? 'var(--accent)' : 'var(--ink-muted)' }} />
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
+                    04 // FOCUS TIMER &amp; NOISE CANCELLATION
+                  </span>
                 </div>
-
-                <div className="arch-panel rounded-xl p-5 space-y-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                      03 // PRIORITY MISSION &amp; DEADLINE QUEUE
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('missions')}
-                      className="text-xs font-medium hover:underline inline-flex items-center gap-1"
-                      style={{ color: 'var(--ink-primary)' }}
-                    >
-                      <span>Open Mission Control &rarr;</span>
-                    </button>
-                  </div>
-
-                  {data.tasks.filter((t) => !t.completed).length === 0 && nearbyTodaySubmissions.length === 0 ? (
-                    <div className="rounded-lg border p-4 space-y-2.5 arch-dot-matrix" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
-                      <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em]" style={{ color: 'var(--ink-muted)' }}>
-                        <span>QUEUE TELEMETRY // 0 ACTIVE PACKETS</span>
-                        <span style={{ color: 'var(--ink-secondary)' }}>STANDBY</span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" aria-hidden="true">
-                        {['SLOT.01 // IDLE', 'SLOT.02 // IDLE', 'SLOT.03 // IDLE'].map((slot) => (
-                          <div
-                            key={slot}
-                            className="px-3 py-2 rounded border border-dashed flex items-center justify-between font-mono text-[10px]"
-                            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-elevated)', color: 'var(--ink-dim)' }}
-                          >
-                            <span>{slot}</span>
-                            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--ink-dim)' }} />
-                          </div>
-                        ))}
-                      </div>
-                      <p className="text-xs pt-0.5" style={{ color: 'var(--ink-secondary)' }}>
-                        No pending missions or nearby exam/assignment deadlines in queue.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="divide-y">
-                      {/* Nearby Submissions & Exams automatically surfaced in Priority Queue */}
-                      {nearbyTodaySubmissions.slice(0, 4).map((sub) => {
-                        const win = getSubmissionWindowTelemetry(sub, todayKey, nowMinsToday);
-                        return (
-                          <div key={`subm-q-${sub.id}`} className="py-2.5 flex items-center justify-between gap-3">
-                            <label className="flex items-center gap-2.5 cursor-pointer min-w-0">
-                              <input
-                                type="checkbox"
-                                checked={sub.completed}
-                                onChange={() => handleToggleSubDoneInToday(sub.id)}
-                                className="w-4 h-4 rounded cursor-pointer shrink-0"
-                              />
-                              <span
-                                className="px-1.5 py-0.2 rounded text-[9px] font-mono uppercase font-bold shrink-0"
-                                style={{ backgroundColor: win.kindMeta.color, color: '#09090B' }}
-                              >
-                                {win.kindMeta.shortBadge}
-                              </span>
-                              <span className="text-xs font-medium truncate">
-                                {sub.title}{sub.subject ? ` (${sub.subject})` : ''}
-                              </span>
-                            </label>
-                            <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums shrink-0" style={{ color: 'var(--ink-muted)' }}>
-                              <span
-                                className="px-1.5 py-0.5 rounded border text-[10px] font-semibold"
-                                style={{ color: win.color, borderColor: win.color }}
-                              >
-                                {win.windowBadge}
-                              </span>
-                              <span>&bull;</span>
-                              <span>Due {sub.dueDate}</span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                      {data.tasks.filter((t) => !t.completed).slice(0, 5).map((t) => (
-                        <div key={t.id} className="py-2.5 flex items-center justify-between gap-3">
-                          <label className="flex items-center gap-2.5 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={t.completed}
-                              onChange={() => {
-                                playTactileClick(data.profile.soundEnabled, 920, 14);
-                                completeMission(t.id, true);
-                              }}
-                              className="w-4 h-4 rounded cursor-pointer"
-                            />
-                            <span className="text-xs font-medium">{t.title}</span>
-                          </label>
-                          <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                            <span>{t.priority}</span>
-                            <span>&bull;</span>
-                            <span>{t.dueDate}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !blockitLocked;
+                      setBlockitLocked(next);
+                      playTactileClick(data.profile.soundEnabled, next ? 920 : 620, 14);
+                      notify(next ? 'Blockit Lock engaged' : 'Blockit Lock disengaged');
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-mono inline-flex items-center gap-1.5 ${
+                      blockitLocked ? 'arch-btn-primary' : 'arch-btn-ghost'
+                    }`}
+                  >
+                    <Icon name="shield" size={13} />
+                    <span>{blockitLocked ? 'BLOCKIT LOCK: ENGAGED' : 'BLOCKIT LOCK: STANDBY'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('focus')}
+                    className="arch-btn-ghost px-3 py-1.5 rounded-lg text-[11px] font-mono inline-flex items-center gap-1.5"
+                  >
+                    <span>Focus &amp; Blockit &rarr;</span>
+                  </button>
                 </div>
               </div>
 
-              <div className="lg:col-span-5 arch-panel rounded-xl p-5 flex flex-col justify-between space-y-4">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                      04 // FOCUS &amp; BLOCKIT LOCK
-                    </span>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                <div className="lg:col-span-6 flex flex-col justify-between space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
-                      className="font-mono text-[10px] px-2 py-0.5 rounded-full border"
+                      className="font-mono text-[10px] px-2.5 py-0.5 rounded-full border"
                       style={{
                         backgroundColor: 'var(--bg-elevated)',
                         borderColor: timerRunning ? 'var(--accent-border)' : 'var(--border-elevated)',
                         color: timerRunning ? 'var(--ink-primary)' : 'var(--ink-muted)'
                       }}
                     >
-                      {timerRunning ? 'ACTIVE SESSION' : 'STANDBY'}
+                      {timerRunning ? 'ACTIVE SESSION' : 'STANDBY // READY'}
                     </span>
+                    <div className="flex flex-wrap gap-1 p-1 rounded-lg border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+                      {[15, 25, 50, 90].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => {
+                            setTimerRunning(false);
+                            setFocusMinutes(m);
+                            setSecondsLeft(m * 60);
+                          }}
+                          className={`px-2.5 py-1 rounded font-mono text-[11px] tabular-nums ${
+                            focusMinutes === m ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
+                          }`}
+                        >
+                          {m}m
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <div
-                    className="p-4 border rounded-xl arch-dot-matrix flex items-center justify-between gap-4"
+                    className="p-4 border rounded-xl arch-dot-matrix flex flex-wrap items-center justify-between gap-4"
                     style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
                   >
-                    <div>
-                      <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums" style={{ color: 'var(--ink-primary)' }}>
+                    <div className="min-w-0">
+                      <div className="font-mono text-4xl font-semibold tracking-tight tabular-nums" style={{ color: 'var(--ink-primary)' }}>
                         {mm}:{ss}
                       </div>
                       <div className="font-mono text-[10px] uppercase tracking-[0.12em] mt-1 truncate" style={{ color: 'var(--ink-secondary)' }}>
                         {focusLabel.trim() || `${focusMinutes}M DEEP WORK PROTOCOL`}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('focus')}
-                      className="arch-btn-primary px-3.5 py-2 rounded-lg text-xs font-semibold shrink-0"
-                    >
-                      Open Focus &amp; Blockit &rarr;
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTactileClick(data.profile.soundEnabled, 740, 12);
+                          if (!timerRunning) setBlockitLocked(true);
+                          setTimerRunning((r) => !r);
+                        }}
+                        className="arch-btn-primary px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <Icon name={timerRunning ? 'pause' : 'play'} size={14} />
+                        <span>{timerRunning ? 'Pause' : 'Start'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimerRunning(false);
+                          setSecondsLeft(focusMinutes * 60);
+                        }}
+                        className="arch-btn-ghost px-3 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
+                      >
+                        <Icon name="reset" size={14} />
+                        <span>Reset</span>
+                      </button>
+                    </div>
                   </div>
+                </div>
 
-                  <CompactFocusAudioConsole compact />
+                <div className="lg:col-span-6">
+                  <CompactFocusAudioConsole />
                 </div>
               </div>
             </div>
+
+            {/* Row 3: Visual Direction Moodboard */}
+            <VisualDirectionBoard theme={data.profile.theme} />
               </>
             )}
           </div>
@@ -2382,29 +2041,29 @@ const NexoraContext = createContext(null);
             <ExecutionHubSubNav current="academy" onSelect={setActiveTab} />
             <div>
               <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                02 // B.TECH ACADEMIC TELEMETRY
+                02 // ACADEMY
               </div>
-              <h1 className="text-2xl font-semibold heading-tight mt-1">Course &amp; Attendance Matrix</h1>
+              <h1 className="text-2xl font-semibold heading-tight mt-1">Course Matrix</h1>
             </div>
 
             <form onSubmit={addSubject} className="arch-panel rounded-xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
               <input
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="Code (e.g. CS301)"
+                placeholder="Code (CS301)"
                 className="sm:col-span-2 arch-input rounded-md px-3 py-2 text-xs font-mono"
               />
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Course Title (e.g. Computer Networks)"
+                placeholder="Course title"
                 className="sm:col-span-4 arch-input rounded-md px-3 py-2 text-xs"
               />
               <input
                 type="number"
                 value={targetPct}
                 onChange={(e) => setTargetPct(e.target.value)}
-                placeholder="Min % (75)"
+                placeholder="Target %"
                 className="sm:col-span-2 arch-input rounded-md px-3 py-2 text-xs font-mono tabular-nums"
               />
               <input
@@ -2421,9 +2080,8 @@ const NexoraContext = createContext(null);
 
             {data.subjects.length === 0 ? (
               <EmptyState
-                code="ACADEMY.MATRIX // 0_COURSES"
-                title="No courses registered yet"
-                subtitle="Enter your semester course code, name, and target attendance percentage above to track attendance buffers and syllabus milestones."
+                code="ACADEMY // 0 COURSES"
+                title="No courses"
               />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2527,7 +2185,7 @@ const NexoraContext = createContext(null);
                             value={topicInputs[sub.id] || ''}
                             onChange={(e) => setTopicInputs((prev) => ({ ...prev, [sub.id]: e.target.value }))}
                             onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addTopic(sub.id))}
-                            placeholder="Add syllabus unit..."
+                            placeholder="Add unit..."
                             className="flex-1 arch-input rounded px-2.5 py-1 text-xs"
                           />
                           <button type="button" onClick={() => addTopic(sub.id)} className="arch-btn-ghost px-2.5 py-1 rounded text-xs font-mono">
@@ -2587,7 +2245,7 @@ const NexoraContext = createContext(null);
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                  04 // EXECUTION &amp; DELIVERABLES
+                  04 // MISSIONS
                 </div>
                 <h1 className="text-2xl font-semibold heading-tight mt-1">Mission Control</h1>
               </div>
@@ -2646,9 +2304,8 @@ const NexoraContext = createContext(null);
 
             {data.tasks.length === 0 ? (
               <EmptyState
-                code="MISSIONS.QUEUE // 0_DIRECTIVES"
-                title="Mission queue is clear"
-                subtitle="Add academic assignments, engineering sprints, or personal deliverables above to queue execution."
+                code="MISSIONS // 0 QUEUED"
+                title="Queue clear"
               />
             ) : viewMode === 'list' ? (
               <div className="arch-panel rounded-xl divide-y">
@@ -2684,7 +2341,7 @@ const NexoraContext = createContext(null);
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {['Pending Directives', 'Completed Directives'].map((col, idx) => (
+                {['Pending', 'Completed'].map((col, idx) => (
                   <div key={col} className="arch-panel p-4 rounded-xl space-y-3">
                     <div className="font-mono text-xs uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
                       {col}
@@ -3322,15 +2979,15 @@ const NexoraContext = createContext(null);
         };
 
         return (
-          <div className="space-y-6" onPaste={handlePaste}>
+          <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden" onPaste={handlePaste}>
             <div>
               <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                06B // UNIVERSAL DOCUMENT, SPREADSHEET, PDF &amp; WIREFRAME STUDIO
+                06B // STUDIO
               </div>
               <h1 className="text-2xl font-semibold heading-tight mt-1">Innovation Canvas</h1>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-w-0">
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -3338,30 +2995,30 @@ const NexoraContext = createContext(null);
                 }}
                 onDragLeave={() => setIsDraggingOver(false)}
                 onDrop={handleDropFiles}
-                className={`lg:col-span-6 arch-panel rounded-xl p-5 space-y-4 transition-colors ${
+                className={`lg:col-span-6 arch-panel rounded-xl p-4 sm:p-5 space-y-4 min-w-0 max-w-full overflow-hidden transition-colors ${
                   isDraggingOver ? 'ring-2 ring-emerald-500/60' : ''
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    01 // IDEA SPECIFICATION &amp; UNIVERSAL FILE VAULT
+                    01 // CONCEPT &amp; FILES
                   </span>
                   <span className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-                    PDF &bull; DOC/DOCX &bull; XLS/CSV &bull; PPT &bull; CODE &bull; IMG &bull; ZIP
+                    PDF &bull; DOC &bull; SHEET &bull; CODE &bull; IMG
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 min-w-0">
                   <input
                     value={ideaTitle}
                     onChange={(e) => setIdeaTitle(e.target.value)}
-                    placeholder="Concept / Document / System Title..."
-                    className="sm:col-span-8 arch-input rounded-md px-3 py-2 text-xs"
+                    placeholder="Concept title..."
+                    className="sm:col-span-8 min-w-0 arch-input rounded-md px-3 py-2 text-xs"
                   />
                   <select
                     value={ideaTag}
                     onChange={(e) => setIdeaTag(e.target.value)}
-                    className="sm:col-span-4 arch-input rounded-md px-2.5 py-2 text-xs font-mono"
+                    className="sm:col-span-4 min-w-0 arch-input rounded-md px-2.5 py-2 text-xs font-mono"
                   >
                     <option>Architecture</option>
                     <option>Startup / Product</option>
@@ -3378,30 +3035,25 @@ const NexoraContext = createContext(null);
                   rows={5}
                   value={ideaNotes}
                   onChange={(e) => setIdeaNotes(e.target.value)}
-                  placeholder="Write structured engineering notes, or drag & drop / attach any file (PDFs, Word docs, Excel/CSV spreadsheets, presentations, code, archives, or images)..."
-                  className="w-full arch-input rounded-md p-3 text-xs leading-relaxed"
+                  placeholder="Notes or drop files..."
+                  className="w-full min-w-0 arch-input rounded-md p-3 text-xs leading-relaxed"
                 />
 
                 {/* Universal File Drop & Picker Zone */}
                 <div
-                  className="rounded-lg border border-dashed p-3 transition-colors"
+                  className="rounded-lg border border-dashed p-3 min-w-0 max-w-full transition-colors"
                   style={{
                     borderColor: isDraggingOver ? '#10B981' : 'var(--border-strong)',
                     backgroundColor: 'var(--bg-elevated)'
                   }}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <div className="text-xs font-medium" style={{ color: 'var(--ink-primary)' }}>
-                        Attach Anything — PDF, Word Doc, Spreadsheet, Slide Deck, Code, ZIP, or Image
-                      </div>
-                      <div className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-                        Drag &amp; drop files here, paste with Ctrl+V, or browse your device (stored 100% locally in IndexedDB)
-                      </div>
-                    </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                    <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-secondary)' }}>
+                      DROP OR PASTE FILES
+                    </span>
                     <label className="arch-btn-ghost px-3 py-1.5 rounded-md text-xs font-mono cursor-pointer inline-flex items-center gap-1.5 shrink-0">
                       <Icon name="upload" size={13} />
-                      <span>+ Attach Files</span>
+                      <span>+ Attach</span>
                       <input type="file" multiple onChange={handleFileUpload} className="hidden" />
                     </label>
                   </div>
@@ -3421,13 +3073,13 @@ const NexoraContext = createContext(null);
                           Clear all
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 min-w-0">
                         {pendingFiles.map((att) => {
                           const info = classifyAttachmentFile(att.name, att.type);
                           return (
                             <div
                               key={att.id}
-                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-xs"
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-xs min-w-0 max-w-full overflow-hidden"
                               style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }}
                             >
                               <div className="flex items-center gap-2 min-w-0">
@@ -3478,10 +3130,10 @@ const NexoraContext = createContext(null);
                 </div>
               </div>
 
-              <div className="lg:col-span-6 arch-panel rounded-xl p-5 space-y-3">
+              <div className="lg:col-span-6 arch-panel rounded-xl p-4 sm:p-5 space-y-3 min-w-0 max-w-full overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    02 // INTERACTIVE WIREFRAME SKETCH PAD
+                    02 // WIREFRAME PAD
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[
@@ -3515,7 +3167,10 @@ const NexoraContext = createContext(null);
                   </div>
                 </div>
 
-                <div className="rounded-lg overflow-hidden border" style={{ borderColor: 'var(--border-hairline)' }}>
+                <div
+                  className="w-full max-w-full overflow-hidden touch-none overscroll-none rounded-lg border"
+                  style={{ borderColor: 'var(--border-hairline)', touchAction: 'none', overscrollBehavior: 'contain' }}
+                >
                   <canvas
                     ref={sketchRef}
                     width={540}
@@ -3524,10 +3179,11 @@ const NexoraContext = createContext(null);
                     onMouseMove={moveDraw}
                     onMouseUp={endDraw}
                     onMouseLeave={endDraw}
-                    onTouchStart={startDraw}
-                    onTouchMove={moveDraw}
-                    onTouchEnd={endDraw}
-                    className="w-full h-56 block bg-[#09090B] cursor-crosshair touch-none"
+                    onTouchStart={(e) => { e.stopPropagation(); startDraw(e); }}
+                    onTouchMove={(e) => { e.stopPropagation(); moveDraw(e); }}
+                    onTouchEnd={(e) => { e.stopPropagation(); endDraw(); }}
+                    style={{ touchAction: 'none', overscrollBehavior: 'contain' }}
+                    className="w-full max-w-full h-56 block bg-[#09090B] cursor-crosshair touch-none"
                   />
                 </div>
               </div>
@@ -3535,19 +3191,18 @@ const NexoraContext = createContext(null);
 
             {(data.ideas || []).length === 0 ? (
               <EmptyState
-                code="INNOVATION.CANVAS // 0_CARDS"
-                title="No concept cards, documents, or wireframes saved"
-                subtitle="Attach PDFs, Word docs, spreadsheets, code files, or images on the left, sketch diagrams on the right, and save to your local vault."
+                code="CANVAS // 0 CARDS"
+                title="No concepts"
               />
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-4 min-w-0 max-w-full">
                 {(data.ideas || []).map((card) => {
                   const mediaSrc = mediaMap[`idea-${card.id}`];
                   const cardAttachments = Array.isArray(card.attachments) ? card.attachments : [];
                   return (
-                    <div key={card.id} className="arch-panel rounded-xl p-5 space-y-4">
-                      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-                        <div className={mediaSrc ? 'md:col-span-7 space-y-2' : 'md:col-span-12 space-y-2'}>
+                    <div key={card.id} className="arch-panel rounded-xl p-4 sm:p-5 space-y-4 w-full max-w-full min-w-0 overflow-hidden">
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start min-w-0">
+                        <div className={mediaSrc ? 'md:col-span-7 space-y-2 min-w-0' : 'md:col-span-12 space-y-2 min-w-0'}>
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border" style={{ color: 'var(--ink-muted)' }}>
@@ -3603,18 +3258,18 @@ const NexoraContext = createContext(null);
                         </div>
 
                         {mediaSrc && (
-                          <div className="md:col-span-5 rounded-lg overflow-hidden border bg-[#09090B]">
-                            <img src={mediaSrc} alt={card.title} className="w-full max-h-56 object-contain block" />
+                          <div className="md:col-span-5 w-full max-w-full min-w-0 rounded-lg overflow-hidden border bg-[#09090B]">
+                            <img src={mediaSrc} alt={card.title} className="w-full max-w-full max-h-56 object-contain block" />
                           </div>
                         )}
                       </div>
 
                       {cardAttachments.length > 0 && (
-                        <div className="pt-3 border-t space-y-2.5" style={{ borderColor: 'var(--border-hairline)' }}>
+                        <div className="pt-3 border-t space-y-2.5 min-w-0 max-w-full" style={{ borderColor: 'var(--border-hairline)' }}>
                           <div className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                            ATTACHED DOCUMENTS, SPREADSHEETS &amp; FILES ({cardAttachments.length})
+                            ATTACHMENTS ({cardAttachments.length})
                           </div>
-                          <div className="space-y-2">
+                          <div className="space-y-2 min-w-0 max-w-full">
                             {cardAttachments.map((att) => {
                               const attDataUrl = mediaMap[`idea-att-${att.id}`];
                               const info = classifyAttachmentFile(att.name, att.type);
@@ -3630,18 +3285,18 @@ const NexoraContext = createContext(null);
                               return (
                                 <div
                                   key={att.id}
-                                  className="rounded-lg border p-3 space-y-2.5"
+                                  className="rounded-lg border p-3 space-y-2.5 w-full max-w-full min-w-0 overflow-hidden"
                                   style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-elevated)' }}
                                 >
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                       <span
                                         className="font-mono text-[10px] font-bold px-2 py-0.5 rounded shrink-0"
                                         style={{ backgroundColor: `${info.color}20`, color: info.color }}
                                       >
                                         {info.category}
                                       </span>
-                                      <div className="min-w-0">
+                                      <div className="min-w-0 flex-1">
                                         <div className="text-xs font-medium truncate" title={att.name}>
                                           {att.name}
                                         </div>
@@ -3719,21 +3374,21 @@ const NexoraContext = createContext(null);
 
                                   {(isImage || isPreviewOpen) && attDataUrl && (
                                     <div
-                                      className="rounded-md overflow-hidden border p-2"
+                                      className="rounded-md overflow-hidden border p-2 w-full max-w-full min-w-0"
                                       style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-canvas)' }}
                                     >
                                       {isImage && (
                                         <img
                                           src={attDataUrl}
                                           alt={att.name}
-                                          className="max-h-64 w-full object-contain rounded block"
+                                          className="max-h-64 w-full max-w-full object-contain rounded block"
                                         />
                                       )}
                                       {isPdf && isPreviewOpen && (
                                         <iframe
                                           src={attDataUrl}
                                           title={att.name}
-                                          className="w-full h-80 rounded border-0 bg-white"
+                                          className="w-full max-w-full h-80 rounded border-0 bg-white"
                                         />
                                       )}
                                       {isCsvOrTsv && isPreviewOpen && (() => {
@@ -3748,7 +3403,7 @@ const NexoraContext = createContext(null);
                                           );
                                         }
                                         return (
-                                          <div className="overflow-x-auto max-h-64">
+                                          <div className="w-full max-w-full overflow-x-auto max-h-64">
                                             <table className="w-full text-left border-collapse font-mono text-[11px]">
                                               <thead>
                                                 <tr style={{ backgroundColor: 'var(--bg-elevated)' }}>
@@ -3805,53 +3460,53 @@ const NexoraContext = createContext(null);
             )}
 
             {/* Lightweight Decision Matrix (Pros / Cons Card) */}
-            <div className="arch-panel rounded-xl p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="arch-panel rounded-xl p-4 sm:p-5 space-y-4 w-full max-w-full min-w-0 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                 <div>
                   <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
                     DECISION MATRIX // PROS &amp; CONS
                   </span>
-                  <h2 className="text-base font-semibold heading-tight mt-0.5">Quick Tradeoff Evaluator</h2>
+                  <h2 className="text-base font-semibold heading-tight mt-0.5">Tradeoffs</h2>
                 </div>
                 <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
                   {(data.decisions || []).filter((d) => !d.resolved).length} OPEN
                 </span>
               </div>
 
-              <form onSubmit={addProsConsDecision} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <form onSubmit={addProsConsDecision} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 min-w-0">
                 <input
                   value={decTitle}
                   onChange={(e) => setDecTitle(e.target.value)}
-                  placeholder="Decision or tradeoff (e.g., Migrate state to IndexedDB)..."
-                  className="sm:col-span-4 arch-input rounded-md px-3 py-1.5 text-xs"
+                  placeholder="Decision..."
+                  className="sm:col-span-4 min-w-0 arch-input rounded-md px-3 py-1.5 text-xs"
                 />
                 <input
                   value={decProsText}
                   onChange={(e) => setDecProsText(e.target.value)}
-                  placeholder="Pros (comma-separated)..."
-                  className="sm:col-span-3 arch-input rounded-md px-3 py-1.5 text-xs"
+                  placeholder="Pros (comma-sep)"
+                  className="sm:col-span-3 min-w-0 arch-input rounded-md px-3 py-1.5 text-xs"
                 />
                 <input
                   value={decConsText}
                   onChange={(e) => setDecConsText(e.target.value)}
-                  placeholder="Cons (comma-separated)..."
-                  className="sm:col-span-3 arch-input rounded-md px-3 py-1.5 text-xs"
+                  placeholder="Cons (comma-sep)"
+                  className="sm:col-span-3 min-w-0 arch-input rounded-md px-3 py-1.5 text-xs"
                 />
                 <button type="submit" className="sm:col-span-2 arch-btn-primary rounded-md py-1.5 px-3 text-xs font-mono">
-                  + Log Decision
+                  + Log
                 </button>
               </form>
 
               {(data.decisions || []).length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 min-w-0 max-w-full">
                   {(data.decisions || []).slice(0, 6).map((d) => (
                     <div
                       key={d.id}
-                      className="rounded-lg border p-3.5 space-y-2.5"
+                      className="rounded-lg border p-3.5 space-y-2.5 w-full max-w-full min-w-0 overflow-hidden"
                       style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', opacity: d.resolved ? 0.65 : 1 }}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className={`text-xs font-semibold ${d.resolved ? 'line-through' : ''}`}>{d.title}</span>
+                      <div className="flex items-start justify-between gap-2 min-w-0">
+                        <span className={`text-xs font-semibold break-words min-w-0 flex-1 ${d.resolved ? 'line-through' : ''}`}>{d.title}</span>
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
@@ -3870,21 +3525,21 @@ const NexoraContext = createContext(null);
                           </button>
                         </div>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 text-[11px]">
-                        <div className="space-y-1">
+                      <div className="grid grid-cols-2 gap-2 text-[11px] min-w-0">
+                        <div className="space-y-1 min-w-0 overflow-hidden">
                           <div className="font-mono text-[10px] uppercase" style={{ color: 'var(--status-ok)' }}>PROS</div>
                           {(d.pros || []).length === 0 ? (
-                            <div style={{ color: 'var(--ink-dim)' }}>None listed</div>
+                            <div style={{ color: 'var(--ink-dim)' }}>&mdash;</div>
                           ) : (
                             (d.pros || []).map((p, idx) => (
                               <div key={idx} className="truncate" style={{ color: 'var(--ink-secondary)' }}>+ {p}</div>
                             ))
                           )}
                         </div>
-                        <div className="space-y-1">
+                        <div className="space-y-1 min-w-0 overflow-hidden">
                           <div className="font-mono text-[10px] uppercase" style={{ color: 'var(--status-warn)' }}>CONS</div>
                           {(d.cons || []).length === 0 ? (
-                            <div style={{ color: 'var(--ink-dim)' }}>None listed</div>
+                            <div style={{ color: 'var(--ink-dim)' }}>&mdash;</div>
                           ) : (
                             (d.cons || []).map((c, idx) => (
                               <div key={idx} className="truncate" style={{ color: 'var(--ink-secondary)' }}>- {c}</div>
@@ -5412,7 +5067,7 @@ const NexoraContext = createContext(null);
                           rows={3}
                           value={page.notes || ''}
                           onChange={(e) => updatePageField(page.id, 'notes', e.target.value)}
-                          placeholder="Notes, complexity analysis, edge cases, or solution outline..."
+                          placeholder="Notes..."
                           className="w-full arch-input rounded-md p-2.5 text-xs font-mono leading-relaxed"
                         />
                         {renderPageNodes(page.id, depth + 1)}
@@ -5432,16 +5087,16 @@ const NexoraContext = createContext(null);
             <ExecutionHubSubNav current="study-vault" onSelect={setActiveTab} />
             <div>
               <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                16 // SPACED REPETITION &amp; HIERARCHICAL KNOWLEDGE TREE
+                16 // SPACED REPETITION
               </div>
-              <h1 className="text-2xl font-semibold heading-tight mt-1">Study Vault &amp; 1-3-7 Revision Matrix</h1>
+              <h1 className="text-2xl font-semibold heading-tight mt-1">Study Vault</h1>
             </div>
 
             <div className="arch-panel rounded-xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    01 // DUE TODAY &amp; OVERDUE QUEUE ({todayKey})
+                    01 // DUE QUEUE ({todayKey})
                   </span>
                   <span className="font-mono text-xs px-2 py-0.5 rounded border tabular-nums" style={{ color: dueTodayOrOverdue.length > 0 ? 'var(--status-warn)' : 'var(--status-ok)' }}>
                     {dueTodayOrOverdue.length} PENDING
@@ -5452,7 +5107,7 @@ const NexoraContext = createContext(null);
                   <input
                     value={topicInput}
                     onChange={(e) => setTopicInput(e.target.value)}
-                    placeholder="Type topic name to auto-schedule +1, +3, +7..."
+                    placeholder="Topic (+1, +3, +7)..."
                     className="flex-1 sm:w-72 arch-input rounded-md px-3 py-1.5 text-xs"
                   />
                   <button type="submit" className="arch-btn-primary px-3.5 py-1.5 rounded-md text-xs font-mono inline-flex items-center gap-1.5 shrink-0">
@@ -5465,7 +5120,7 @@ const NexoraContext = createContext(null);
               {dueTodayOrOverdue.length === 0 ? (
                 <div className="py-5 text-center border border-dashed rounded-lg">
                   <p className="font-mono text-xs" style={{ color: 'var(--ink-muted)' }}>
-                    ZERO REVIEWS DUE OR OVERDUE FOR {todayKey}
+                    0 DUE // {todayKey}
                   </p>
                 </div>
               ) : (
@@ -5507,7 +5162,7 @@ const NexoraContext = createContext(null);
               <div className="md:col-span-1 lg:col-span-5 arch-panel rounded-xl p-4 sm:p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    02 // 1-3-7 REVISION CALENDAR
+                    02 // 1-3-7 CALENDAR
                   </span>
                   <div className="flex items-center gap-1">
                     <button
@@ -5590,7 +5245,7 @@ const NexoraContext = createContext(null);
 
                   {selectedDayReviews.length === 0 ? (
                     <p className="font-mono text-xs py-2" style={{ color: 'var(--ink-muted)' }}>
-                      No revisions scheduled for this date.
+                      0 scheduled
                     </p>
                   ) : (
                     <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
@@ -5649,7 +5304,7 @@ const NexoraContext = createContext(null);
               <div className="md:col-span-1 lg:col-span-7 arch-panel rounded-xl p-4 sm:p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    03 // PROBLEM VAULT (UNLIMITED NESTED NOTEBOOK)
+                    03 // PROBLEM VAULT
                   </span>
                   <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--ink-secondary)' }}>
                     {problemPages.length} PAGES
@@ -5662,7 +5317,7 @@ const NexoraContext = createContext(null);
                     <input
                       value={vaultSearch}
                       onChange={(e) => setVaultSearch(e.target.value)}
-                      placeholder="Search titles & notes..."
+                      placeholder="Search notes..."
                       className="bg-transparent text-xs focus:outline-none w-full"
                     />
                   </div>
@@ -5671,7 +5326,7 @@ const NexoraContext = createContext(null);
                     <input
                       value={rootTitle}
                       onChange={(e) => setRootTitle(e.target.value)}
-                      placeholder="New root page (e.g., Dynamic Programming)..."
+                      placeholder="New root page..."
                       className="flex-1 arch-input rounded-md px-3 py-1.5 text-xs"
                     />
                     <select
@@ -5691,9 +5346,8 @@ const NexoraContext = createContext(null);
 
                 {problemPages.length === 0 ? (
                   <EmptyState
-                    code="PROBLEM.VAULT // 0_PAGES"
-                    title="No problem pages in your notebook"
-                    subtitle="Create a root topic or problem page above, then add unlimited nested sub-pages with difficulty tags and notes."
+                    code="VAULT // 0 PAGES"
+                    title="No pages"
                   />
                 ) : (
                   <div className="max-h-[540px] overflow-y-auto pr-1">
@@ -6067,7 +5721,7 @@ const NexoraContext = createContext(null);
           <div className="space-y-6 max-w-4xl">
             <div>
               <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                14 // SYSTEM CONFIGURATION & STORAGE
+                14 // SYSTEM CORE
               </div>
               <h1 className="text-2xl font-semibold heading-tight mt-1">System Core</h1>
             </div>
@@ -6084,11 +5738,8 @@ const NexoraContext = createContext(null);
                     />
                     <div className="min-w-0">
                       <div className="font-mono text-xs uppercase" style={{ color: 'var(--ink-muted)' }}>
-                        DEVICE INSTALLATION // WEB APP
+                        INSTALL APP
                       </div>
-                      <p className="text-xs mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
-                        Install FLUX on your device for instant offline launch, dedicated window mode, and Start Menu / home screen access.
-                      </p>
                     </div>
                   </div>
                   <button
@@ -6129,24 +5780,19 @@ const NexoraContext = createContext(null);
 
             <div className="arch-panel p-5 rounded-xl space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="font-mono text-xs uppercase" style={{ color: 'var(--ink-muted)' }}>
-                    SIDEBAR MODULE VISIBILITY
-                  </div>
-                  <p className="text-[11px] mt-1" style={{ color: 'var(--ink-secondary)' }}>
-                    Choose which modules appear in the sidebar. Hidden modules stay installed with all their data and can be shown again here.
-                  </p>
+                <div className="font-mono text-xs uppercase" style={{ color: 'var(--ink-muted)' }}>
+                  SIDEBAR MODULES
                 </div>
                 <button
                   type="button"
                   onClick={() => setHiddenSidebarIds([])}
                   className="arch-btn-ghost px-3 py-1.5 rounded-md text-[11px] font-mono"
                 >
-                  Show All Modules
+                  Show All
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {navItems.filter((item) => item.id !== 'dashboard' && item.id !== 'settings').map((item) => {
+                {navItems.filter((item) => item.id !== 'dashboard' && item.id !== 'settings' && item.id !== 'study-vault').map((item) => {
                   const isVisible = !hiddenSidebarIds.includes(item.id);
                   return (
                     <label key={item.id} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 cursor-pointer" style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-canvas)' }}>
@@ -6168,9 +5814,6 @@ const NexoraContext = createContext(null);
                   );
                 })}
               </div>
-              <p className="text-[10px] font-mono" style={{ color: 'var(--ink-muted)' }}>
-                TODAY and SYSTEM CORE stay available so you can always return here and restore modules. Changes save automatically.
-              </p>
             </div>
 
             <div className="arch-panel p-5 rounded-xl space-y-4">
@@ -6268,13 +5911,8 @@ const NexoraContext = createContext(null);
               }}
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="font-mono text-xs uppercase" style={{ color: 'var(--ink-muted)' }}>
-                    LOCAL STORAGE VAULT // MULTI-JSON MERGE &amp; WORKSPACE MANAGER
-                  </div>
-                  <p className="text-[11px] mt-0.5" style={{ color: 'var(--ink-secondary)' }}>
-                    Add 2 or more JSON files together without losing data. Select multiple `.json` files at once or upload them one by one to combine courses, missions, habits, Study Vault, and Dayflow schedules.
-                  </p>
+                <div className="font-mono text-xs uppercase" style={{ color: 'var(--ink-muted)' }}>
+                  JSON WORKSPACE VAULT
                 </div>
                 <div className="flex items-center gap-1.5 p-1 rounded-lg border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
                   <button
@@ -6284,7 +5922,7 @@ const NexoraContext = createContext(null);
                       importMode === 'merge' ? 'arch-btn-primary' : 'arch-btn-ghost'
                     }`}
                   >
-                    MODE: MERGE / COMBINE JSONs
+                    MERGE
                   </button>
                   <button
                     type="button"
@@ -6293,7 +5931,7 @@ const NexoraContext = createContext(null);
                       importMode === 'replace' ? 'arch-btn-primary' : 'arch-btn-ghost'
                     }`}
                   >
-                    MODE: REPLACE
+                    REPLACE
                   </button>
                 </div>
               </div>
@@ -6321,7 +5959,7 @@ const NexoraContext = createContext(null);
               <div className="flex flex-wrap gap-2.5">
                 <label className="arch-btn-primary px-4 py-2 rounded-md text-xs font-mono inline-flex items-center gap-1.5 cursor-pointer">
                   <Icon name="upload" size={14} />
-                  <span>+ Merge / Add JSON Files (1, 2, or Multiple)</span>
+                  <span>+ Merge JSON</span>
                   <input
                     type="file"
                     accept=".json,application/json"
@@ -6333,7 +5971,7 @@ const NexoraContext = createContext(null);
 
                 <label className="arch-btn-ghost px-4 py-2 rounded-md text-xs font-mono inline-flex items-center gap-1.5 cursor-pointer">
                   <Icon name="upload" size={14} />
-                  <span>Replace State with JSON</span>
+                  <span>Replace JSON</span>
                   <input
                     type="file"
                     accept=".json,application/json"
@@ -6344,7 +5982,7 @@ const NexoraContext = createContext(null);
 
                 <button type="button" onClick={exportJSON} className="arch-btn-ghost px-4 py-2 rounded-md text-xs font-mono inline-flex items-center gap-1.5">
                   <Icon name="download" size={14} />
-                  <span>Export Combined JSON Snapshot</span>
+                  <span>Export JSON</span>
                 </button>
 
                 <button
@@ -6354,27 +5992,22 @@ const NexoraContext = createContext(null);
                   style={{ color: 'var(--status-err)' }}
                 >
                   <Icon name="trash" size={14} />
-                  <span>Wipe All Local Data</span>
+                  <span>Wipe Data</span>
                 </button>
               </div>
 
               <div className="pt-3 border-t space-y-3" style={{ borderColor: 'var(--border-hairline)' }}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="font-mono text-[11px] uppercase tracking-wider block" style={{ color: 'var(--ink-muted)' }}>
-                      LOADED JSON FILES &amp; WORKSPACE SLOTS ({jsonSlots.length})
-                    </span>
-                    <span className="text-[11px]" style={{ color: 'var(--ink-secondary)' }}>
-                      Every imported JSON file is saved here so you can combine 2+ JSON files or switch between them anytime.
-                    </span>
-                  </div>
+                  <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
+                    JSON SLOTS ({jsonSlots.length})
+                  </span>
                   {jsonSlots.length >= 2 && (
                     <button
                       type="button"
                       onClick={handleCombineAllSlots}
                       className="arch-btn-primary px-3 py-1.5 rounded-md text-[11px] font-mono"
                     >
-                      Combine All {jsonSlots.length} Loaded JSONs →
+                      Combine {jsonSlots.length} Slots &rarr;
                     </button>
                   )}
                 </div>
@@ -6383,11 +6016,11 @@ const NexoraContext = createContext(null);
                   <input
                     value={slotNameInput}
                     onChange={(e) => setSlotNameInput(e.target.value)}
-                    placeholder="Save current app state as named JSON slot (e.g., Semester-1.json, Personal.json)..."
+                    placeholder="Slot name (e.g. Term-1.json)..."
                     className="flex-1 min-w-0 arch-input rounded-md px-3 py-1.5 text-xs"
                   />
                   <button type="submit" className="arch-btn-ghost px-3 py-1.5 rounded-md text-xs font-mono sm:shrink-0">
-                    + Save Current State as Slot
+                    + Save Slot
                   </button>
                 </form>
 
@@ -6614,13 +6247,8 @@ const NexoraContext = createContext(null);
             data-testid="voice-dictation-settings"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="font-mono text-xs uppercase" style={{ color: 'var(--ink-muted)' }}>
-                  VOICE DICTATION // ZERO-SETUP HUD
-                </div>
-                <p className="text-[11px] mt-1" style={{ color: 'var(--ink-secondary)' }}>
-                  Press {chips.join(' + ')} anywhere to dictate into the focused field. Press again or Enter to insert, Esc to cancel.
-                </p>
+              <div className="font-mono text-xs uppercase" style={{ color: 'var(--ink-muted)' }}>
+                VOICE DICTATION
               </div>
               <div className="flex items-center gap-3">
                 <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-mono">
@@ -6795,7 +6423,7 @@ const NexoraContext = createContext(null);
 
                 {micPermission === 'denied' && (
                   <p className="text-[10px] font-mono" style={{ color: '#FF6B5A' }}>
-                    Microphone blocked — click the browser&apos;s site settings icon in the address bar to allow access.
+                    MIC BLOCKED
                   </p>
                 )}
               </div>
@@ -6803,14 +6431,14 @@ const NexoraContext = createContext(null);
 
             {/* Desktop PC Anywhere Row */}
             <div
-              className="rounded-lg border p-3 space-y-2.5"
+              className="rounded-lg border p-3"
               style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
               data-testid="voice-hud-pc-settings"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-mono text-[11px] uppercase" style={{ color: 'var(--ink-muted)' }}>
-                    Desktop Companion &amp; PC Anywhere:
+                    PC ANYWHERE
                   </span>
                   <span
                     className="px-2 py-0.5 rounded text-[10px] font-mono border"
@@ -6820,7 +6448,7 @@ const NexoraContext = createContext(null);
                       color: '#A2BCFF',
                     }}
                   >
-                    DESKTOP ONLY • $0 FREE • AUTO-CLIPBOARD
+                    DESKTOP &bull; CLIPBOARD
                   </span>
                 </div>
 
@@ -6837,13 +6465,9 @@ const NexoraContext = createContext(null);
                   }}
                   className="arch-btn-ghost px-2.5 py-1 rounded text-xs font-mono"
                 >
-                  Float Mini Mic on PC
+                  Float Mic
                 </button>
               </div>
-
-              <p className="text-[10px] font-mono" style={{ color: 'var(--ink-muted)' }}>
-                Desktop-only feature (disabled on mobile viewports &lt;768px and touch devices). Every transcript is inserted into the focused field and auto-copied so you can press Ctrl+V in any external PC app.
-              </p>
             </div>
           </div>
         );
@@ -6872,7 +6496,7 @@ const NexoraContext = createContext(null);
           }
           const hash = await sha256hex(newPin);
           const nextAuth = {
-            username: operatorName || authRecord?.username || 'Shrishaila M',
+            username: operatorName || authRecord?.username || 'Operator',
             hash,
             disabled: false
           };
@@ -6885,7 +6509,7 @@ const NexoraContext = createContext(null);
 
         const handleRemovePassword = () => {
           const nextAuth = {
-            username: operatorName || authRecord?.username || 'Shrishaila M',
+            username: operatorName || authRecord?.username || 'Operator',
             hash: '',
             disabled: true
           };
@@ -6908,13 +6532,8 @@ const NexoraContext = createContext(null);
         return (
           <div className="arch-panel p-5 rounded-xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="font-mono text-xs uppercase" style={{ color: 'var(--ink-muted)' }}>
-                  ACCESS SECURITY // STARTUP PASSWORD
-                </div>
-                <p className="text-[11px] mt-1" style={{ color: 'var(--ink-secondary)' }}>
-                  Keep, change, or remove the password/PIN required when opening FLUX.
-                </p>
+              <div className="font-mono text-xs uppercase" style={{ color: 'var(--ink-muted)' }}>
+                STARTUP PIN
               </div>
               <span
                 className="px-2.5 py-1 rounded-md font-mono text-[10px] font-semibold uppercase border"
@@ -7279,23 +6898,18 @@ const NexoraContext = createContext(null);
           <div className="space-y-6">
             <div>
               <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                01B // TODAY HUB &bull; EXECUTIVE LAB
+                01B // EXECUTIVE LAB
               </div>
-              <h2 className="text-xl font-semibold heading-tight mt-1">Executive Lab &amp; Decision Matrix</h2>
+              <h2 className="text-xl font-semibold heading-tight mt-1">Executive Lab</h2>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               <div className="lg:col-span-6 arch-panel rounded-xl p-5 space-y-4 flex flex-col justify-between">
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <div>
-                      <span className="font-mono text-[11px] uppercase tracking-wider block" style={{ color: 'var(--ink-muted)' }}>
-                        01 // MORNING PROTOCOL ({todayKey})
-                      </span>
-                      <span className="font-mono text-[10px]" style={{ color: 'var(--ink-secondary)' }}>
-                        Zero-screen, sunlight &amp; hydration, and hardest task first
-                      </span>
-                    </div>
+                    <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
+                      01 // MORNING ({todayKey})
+                    </span>
                     <span className="font-mono text-xs px-2.5 py-1 rounded border tabular-nums" style={{ color: 'var(--status-ok)' }}>
                       STREAK: {morningStreak}D
                     </span>
@@ -7305,24 +6919,17 @@ const NexoraContext = createContext(null);
                     {morningRoutine.map((item) => {
                       const checked = !!todayChecked[item.id];
                       return (
-                        <div key={item.id} className="py-2.5 flex items-start justify-between gap-2">
-                          <label className="flex items-start gap-2.5 cursor-pointer flex-1">
+                        <div key={item.id} className="py-2.5 flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
                             <input
                               type="checkbox"
                               checked={checked}
                               onChange={() => toggleMorningItem(item.id)}
-                              className="w-4 h-4 mt-0.5 cursor-pointer"
+                              className="w-4 h-4 cursor-pointer shrink-0"
                             />
-                            <div className="space-y-0.5">
-                              <span className={`text-xs font-semibold block ${checked ? 'line-through opacity-50' : ''}`}>
-                                {item.title}
-                              </span>
-                              {item.desc && (
-                                <span className={`text-[11px] block leading-snug ${checked ? 'opacity-40' : ''}`} style={{ color: 'var(--ink-secondary)' }}>
-                                  {item.desc}
-                                </span>
-                              )}
-                            </div>
+                            <span className={`text-xs font-semibold truncate ${checked ? 'line-through opacity-50' : ''}`}>
+                              {item.title}
+                            </span>
                           </label>
                           <div className="flex items-center gap-2 shrink-0">
                             {item.time && (
@@ -7366,14 +6973,9 @@ const NexoraContext = createContext(null);
               <div className="lg:col-span-6 arch-panel rounded-xl p-5 space-y-4 flex flex-col justify-between">
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <div>
-                      <span className="font-mono text-[11px] uppercase tracking-wider block" style={{ color: 'var(--ink-muted)' }}>
-                        02 // NIGHT PROTOCOL ({todayKey})
-                      </span>
-                      <span className="font-mono text-[10px]" style={{ color: 'var(--ink-secondary)' }}>
-                        Night-Before Launchpad &amp; zero-decision morning staging
-                      </span>
-                    </div>
+                    <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
+                      02 // NIGHT ({todayKey})
+                    </span>
                     <span className="font-mono text-xs px-2.5 py-1 rounded border tabular-nums" style={{ color: 'var(--status-ok)' }}>
                       STREAK: {nightStreak}D
                     </span>
@@ -7383,24 +6985,17 @@ const NexoraContext = createContext(null);
                     {nightRoutine.map((item) => {
                       const checked = !!todayNightChecked[item.id];
                       return (
-                        <div key={item.id} className="py-2.5 flex items-start justify-between gap-2">
-                          <label className="flex items-start gap-2.5 cursor-pointer flex-1">
+                        <div key={item.id} className="py-2.5 flex items-center justify-between gap-2">
+                          <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
                             <input
                               type="checkbox"
                               checked={checked}
                               onChange={() => toggleNightItem(item.id)}
-                              className="w-4 h-4 mt-0.5 cursor-pointer"
+                              className="w-4 h-4 cursor-pointer shrink-0"
                             />
-                            <div className="space-y-0.5">
-                              <span className={`text-xs font-semibold block ${checked ? 'line-through opacity-50' : ''}`}>
-                                {item.title}
-                              </span>
-                              {item.desc && (
-                                <span className={`text-[11px] block leading-snug ${checked ? 'opacity-40' : ''}`} style={{ color: 'var(--ink-secondary)' }}>
-                                  {item.desc}
-                                </span>
-                              )}
-                            </div>
+                            <span className={`text-xs font-semibold truncate ${checked ? 'line-through opacity-50' : ''}`}>
+                              {item.title}
+                            </span>
                           </label>
                           <div className="flex items-center gap-2 shrink-0">
                             {item.time && (
@@ -7445,7 +7040,7 @@ const NexoraContext = createContext(null);
             <div className="arch-panel rounded-xl p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                  03 // 2x2 EXECUTIVE DECISION MATRIX (IMPORTANT VS REVERSIBLE)
+                  03 // DECISION MATRIX
                 </span>
               </div>
 
@@ -7481,7 +7076,6 @@ const NexoraContext = createContext(null);
                           {q.axis}
                         </div>
                         <h3 className="text-sm font-semibold mt-0.5">{q.title}</h3>
-                        <p className="text-[11px]" style={{ color: 'var(--ink-secondary)' }}>{q.sub}</p>
                       </div>
 
                       <div className="space-y-1.5">
@@ -7575,7 +7169,7 @@ const NexoraContext = createContext(null);
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                ACOUSTIC FOCUS AUDIO // 4 CHANNELS
+                FOCUS AUDIO // 4 CHANNELS
               </span>
               <span
                 className="font-mono text-[10px] px-2 py-0.5 rounded border tabular-nums"
@@ -7760,11 +7354,11 @@ const NexoraContext = createContext(null);
         );
 
         return (
-          <div className="space-y-6">
+          <div className="space-y-6 w-full max-w-full min-w-0">
             <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-4">
               <div>
                 <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                  05 // FOCUS ENGINE, BLOCKIT CONTAINMENT &amp; DEEP-WORK QUOTA
+                  05 // FOCUS &amp; BLOCKIT
                 </div>
                 <h1 className="text-2xl font-semibold heading-tight mt-1">
                   Focus &amp; Blockit Lock
@@ -7795,7 +7389,7 @@ const NexoraContext = createContext(null);
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                      00 // DEEP WORK POMODORO ENGINE
+                      00 // POMODORO
                     </span>
                     <div className="flex gap-1 p-1 rounded-lg border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
                       {[15, 25, 50, 90].map((m) => (
@@ -7820,12 +7414,12 @@ const NexoraContext = createContext(null);
                   <input
                     value={focusLabel}
                     onChange={(e) => setFocusLabel(e.target.value)}
-                    placeholder="Session objective (e.g., DSA Graph Algorithms)..."
+                    placeholder="Session objective..."
                     className="w-full arch-input rounded-lg px-3 py-2 text-xs font-sans mb-4"
                   />
 
-                  <div className="p-4 border rounded-xl arch-dot-matrix flex items-center justify-between gap-4" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
-                    <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+                  <div className="p-3 sm:p-4 border rounded-xl arch-dot-matrix flex items-center justify-between gap-3 sm:gap-4 min-w-0" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+                    <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 flex items-center justify-center">
                       <svg className="w-full h-full -rotate-90" viewBox="0 0 128 128" aria-hidden="true">
                         <circle
                           cx="64"
@@ -7871,7 +7465,7 @@ const NexoraContext = createContext(null);
                           {timerRunning ? 'RECORDING ACTIVE' : 'STANDBY // READY'}
                         </span>
                       </div>
-                      <div className="font-mono text-4xl sm:text-5xl font-semibold tracking-tight tabular-nums" style={{ color: 'var(--ink-primary)' }}>
+                      <div className="font-mono text-3xl sm:text-5xl font-semibold tracking-tight tabular-nums" style={{ color: 'var(--ink-primary)' }}>
                         {mm}:{ss}
                       </div>
                       <div className="font-mono text-[10px] uppercase tracking-[0.12em] mt-1 truncate" style={{ color: 'var(--ink-secondary)' }}>
@@ -7912,7 +7506,7 @@ const NexoraContext = createContext(null);
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                      BLOCKIT LOCK // DISTRACTION SHIELD
+                      BLOCKIT LOCK
                     </span>
                     <span
                       className="font-mono text-[10px] px-2 py-0.5 rounded border"
@@ -7931,7 +7525,7 @@ const NexoraContext = createContext(null);
                       style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--accent-border)' }}
                     >
                       <span className="font-mono text-[11px]" style={{ color: 'var(--ink-primary)' }}>
-                        Containment active for {blockitSites.length} targets.
+                        {blockitSites.length} blocked
                       </span>
                       <button
                         type="button"
@@ -7950,7 +7544,7 @@ const NexoraContext = createContext(null);
                     <input
                       value={blockitInput}
                       onChange={(e) => setBlockitInput(e.target.value)}
-                      placeholder="Add domain or app (e.g., shorts)..."
+                      placeholder="Add domain..."
                       className="flex-1 arch-input rounded-md px-2.5 py-1.5 text-xs font-mono"
                     />
                     <button type="submit" className="arch-btn-primary px-3 py-1.5 rounded-md text-xs font-mono">
@@ -7985,7 +7579,7 @@ const NexoraContext = createContext(null);
               <div className="lg:col-span-12 arch-panel rounded-xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    01 // WEEKLY DEEP-WORK GOAL (MON – SUN)
+                    01 // WEEKLY GOAL
                   </span>
                   <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
                     <span style={{ color: 'var(--ink-secondary)' }}>
@@ -8016,7 +7610,7 @@ const NexoraContext = createContext(null);
 
                 {/* Calibrated 7-Day Vertical Gauge Matrix (Click any day to select target date) */}
                 <div
-                  className="grid grid-cols-7 gap-1 sm:gap-2 pt-3 pb-3 px-1.5 sm:px-3 rounded-lg border arch-dot-matrix"
+                  className="grid grid-cols-7 gap-1 sm:gap-2 pt-3 pb-3 px-1.5 sm:px-3 rounded-lg border arch-dot-matrix w-full max-w-full min-w-0 overflow-hidden"
                   style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}
                 >
                   {weekDays.map((d) => {
@@ -8025,11 +7619,11 @@ const NexoraContext = createContext(null);
                     return (
                       <div
                         key={d.key}
-                        className="flex flex-col items-center gap-1.5"
+                        className="flex flex-col items-center gap-1.5 min-w-0"
                         title={`${d.label} (${d.key}): ${d.focusMin}m`}
                       >
                         <span
-                          className="font-mono text-[10px] tabular-nums"
+                          className="font-mono text-[9px] sm:text-[10px] tabular-nums truncate max-w-full"
                           style={{ color: d.focusMin > 0 ? 'var(--ink-primary)' : 'var(--ink-dim)' }}
                         >
                           {d.focusMin}m
@@ -8050,7 +7644,7 @@ const NexoraContext = createContext(null);
                           />
                         </div>
                         <span
-                          className="font-mono text-[10px] px-1.5 py-0.5 rounded"
+                          className="font-mono text-[9px] sm:text-[10px] px-0.5 sm:px-1.5 py-0.5 rounded truncate max-w-full"
                           style={{
                             color: isToday ? 'var(--ink-primary)' : 'var(--ink-muted)',
                             fontWeight: isToday ? 600 : 400
@@ -8070,7 +7664,7 @@ const NexoraContext = createContext(null);
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                      TODAY&apos;S AUTO-SYNCED QUOTA: <strong style={{ color: 'var(--ink-primary)' }}>{busQuota.completedMinutes} / {busQuota.dailyGoalMinutes}m ({dailyQuotaPct}%)</strong>
+                      QUOTA: <strong style={{ color: 'var(--ink-primary)' }}>{busQuota.completedMinutes} / {busQuota.dailyGoalMinutes}m ({dailyQuotaPct}%)</strong>
                     </span>
                     <span className="font-mono text-[10px] px-2 py-0.5 rounded border tabular-nums" style={{ color: 'var(--status-ok)', borderColor: 'var(--border-hairline)' }}>
                       STREAK: {busStreak.currentStreak}D (BEST {busStreak.longestStreak}D)
@@ -8082,9 +7676,6 @@ const NexoraContext = createContext(null);
                       style={{ width: `${dailyQuotaPct}%`, backgroundColor: 'var(--status-ok)' }}
                     />
                   </div>
-                  <p className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-                    Deep-work time is logged automatically when a Focus / Blockit timer completes.
-                  </p>
 
                   {weekSessions.length > 0 && (
                     <div className="pt-2 border-t divide-y max-h-32 overflow-y-auto" style={{ borderColor: 'var(--border-hairline)' }}>
@@ -8750,25 +8341,25 @@ const NexoraContext = createContext(null);
         const remainingWeeks = Math.max(0, totalWeeks - livedWeeks);
 
         return (
-          <div className="space-y-6">
+          <div className="space-y-6 w-full max-w-full min-w-0">
             <div>
               <div className="font-mono text-[11px] uppercase tracking-widest" style={{ color: 'var(--ink-muted)' }}>
-                08 // BALANCE AUDIT &amp; MEMENTO MORI CHRONOLOGY
+                08 // LIFE AUDIT
               </div>
               <h1 className="text-2xl font-semibold heading-tight mt-1">
                 Life Wheel &amp; Life in Weeks
               </h1>
             </div>
 
-            <div className="arch-panel rounded-xl p-5 space-y-4">
+            <div className="arch-panel rounded-xl p-4 sm:p-5 space-y-4 w-full max-w-full min-w-0 overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="font-mono text-[11px] uppercase tracking-wider block" style={{ color: 'var(--ink-muted)' }}>
-                    01 // 8-AXIS LIFE WHEEL AUDIT
+                    01 // LIFE WHEEL
                   </span>
                   {previousSnapshot && (
                     <span className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-                      Comparing against snapshot from {previousSnapshot.date}
+                      VS {previousSnapshot.date}
                     </span>
                   )}
                 </div>
@@ -8782,7 +8373,95 @@ const NexoraContext = createContext(null);
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center min-w-0">
+                <div className="lg:col-span-4 flex items-center justify-center rounded-lg border p-3 min-w-0" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+                  {(() => {
+                    const cx = 160;
+                    const cy = 160;
+                    const maxR = 88;
+                    const labelR = 114;
+                    const angleFor = (i) => ((Math.PI * 2 * i) / AREAS.length) - Math.PI / 2;
+                    const pt = (val, i, rScale = 1) => {
+                      const a = angleFor(i);
+                      const r = ((Number(val) || 1) / 10) * maxR * rScale;
+                      return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+                    };
+                    const currentPts = AREAS.map((a, i) => pt(scores[a], i).map((n) => n.toFixed(1)).join(',')).join(' ');
+                    const prevPts = previousSnapshot
+                      ? AREAS.map((a, i) => pt(previousSnapshot.scores?.[a] ?? 5, i).map((n) => n.toFixed(1)).join(',')).join(' ')
+                      : null;
+
+                    return (
+                      <svg
+                        viewBox="0 0 320 320"
+                        className="w-full max-w-[320px] h-auto mx-auto"
+                        aria-label="Life Wheel Radar"
+                      >
+                        {[0.25, 0.5, 0.75, 1].map((ring) => (
+                          <polygon
+                            key={ring}
+                            points={AREAS.map((_, i) => pt(10, i, ring).map((n) => n.toFixed(1)).join(',')).join(' ')}
+                            fill="none"
+                            stroke="var(--border-elevated)"
+                            strokeWidth="1"
+                          />
+                        ))}
+                        {AREAS.map((area, i) => {
+                          const a = angleFor(i);
+                          const [x2, y2] = pt(10, i);
+                          const lx = cx + Math.cos(a) * labelR;
+                          const ly = cy + Math.sin(a) * labelR;
+                          const shortLabel = area === 'Peace of mind' ? 'Peace' : area;
+                          return (
+                            <g key={area}>
+                              <line x1={cx} y1={cy} x2={x2} y2={y2} stroke="var(--border-hairline)" strokeWidth="1" />
+                              <text
+                                x={lx}
+                                y={ly}
+                                textAnchor="middle"
+                                dominantBaseline="middle"
+                                fill="var(--ink-secondary)"
+                                fontSize="10"
+                                fontFamily="JetBrains Mono, monospace"
+                              >
+                                {shortLabel}
+                              </text>
+                            </g>
+                          );
+                        })}
+                        {prevPts && (
+                          <polygon
+                            points={prevPts}
+                            fill="none"
+                            stroke="var(--ink-muted)"
+                            strokeWidth="1.25"
+                            strokeDasharray="3 3"
+                          />
+                        )}
+                        <polygon
+                          points={currentPts}
+                          fill="var(--accent-subtle)"
+                          stroke="var(--accent)"
+                          strokeWidth="1.75"
+                        />
+                        {AREAS.map((area, i) => {
+                          const [px, py] = pt(scores[area], i);
+                          return (
+                            <circle
+                              key={area}
+                              cx={px}
+                              cy={py}
+                              r="3"
+                              fill="var(--accent)"
+                            />
+                          );
+                        })}
+                      </svg>
+                    );
+                  })()}
+                </div>
+
+                <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
                 {AREAS.map((area) => {
                   const val = Number(scores[area]) || 1;
                   const prevVal = previousSnapshot?.scores?.[area];
@@ -8840,13 +8519,13 @@ const NexoraContext = createContext(null);
                     </div>
                   );
                 })}
+                </div>
               </div>
 
               {lifeWheel.length === 0 ? (
                 <EmptyState
-                  code="LIFE.WHEEL // 0_SNAPSHOTS"
-                  title="No Life Wheel snapshots saved yet"
-                  subtitle="Adjust the 8 sliders above and click 'Save snapshot' to record a dated baseline for future comparison."
+                  code="WHEEL // 0 SNAPSHOTS"
+                  title="No snapshots"
                 />
               ) : (
                 <div className="pt-2 border-t space-y-2 max-h-40 overflow-y-auto pr-1">
@@ -8874,11 +8553,11 @@ const NexoraContext = createContext(null);
               )}
             </div>
 
-            <div className="arch-panel rounded-xl p-5 space-y-4">
+            <div className="arch-panel rounded-xl p-4 sm:p-5 space-y-4 w-full max-w-full min-w-0 overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <span className="font-mono text-[11px] uppercase tracking-wider block" style={{ color: 'var(--ink-muted)' }}>
-                    02 // LIFE IN WEEKS (52 WEEKS PER ROW)
+                    02 // LIFE IN WEEKS
                   </span>
                   <div className="font-mono text-xs tabular-nums mt-0.5">
                     <span style={{ color: 'var(--status-ok)' }}>LIVED: {livedWeeks.toLocaleString()} WKS</span>
@@ -8914,7 +8593,7 @@ const NexoraContext = createContext(null);
               </div>
 
               <div
-                className="p-3 rounded-lg border overflow-x-auto"
+                className="p-3 rounded-lg border w-full max-w-full overflow-x-auto"
                 style={{ backgroundColor: 'var(--bg-canvas)' }}
               >
                 <div
@@ -9251,16 +8930,15 @@ const NexoraContext = createContext(null);
         return () => clearTimeout(timerId);
       }, [timerRunning, secondsLeft, focusMinutes, focusLabel, blockitLocked, data.profile.soundEnabled, awardXP]);
 
-      // Navigation definitions (streamlined practical hubs: Today + Executive Lab, Dayflow, Academy, Study Vault, Missions, Focus & Blockit Lock, Innovation Canvas, Life Wheel & Weeks)
+      // Navigation definitions (Today + Executive Lab, Dayflow, Academy, Missions, Focus & Blockit Lock, Innovation Canvas, Life Wheel & Weeks)
       const navItems = useMemo(() => [
         { id: 'dashboard', label: 'Today', icon: 'dashboard', keyHint: '1' },
         { id: 'dayflow', label: 'Dayflow', icon: 'calendar', keyHint: '2' },
         { id: 'academy', label: 'Academy', icon: 'academy', badge: data.subjects.length, keyHint: '3' },
-        { id: 'study-vault', label: 'Study Vault', icon: 'memory', badge: (data.revisionTopics || []).length, keyHint: '4' },
-        { id: 'missions', label: 'Missions', icon: 'missions', badge: data.tasks.filter((t) => !t.completed).length, keyHint: '5' },
-        { id: 'focus', label: 'Focus & Blockit Lock', icon: 'clock', badge: (data.focusSessions || []).length, keyHint: '6' },
-        { id: 'innovation', label: 'Innovation Canvas', icon: 'innovation', badge: (data.ideas || []).length, keyHint: '7' },
-        { id: 'life-audit', label: 'Life Wheel & Weeks', icon: 'habits', keyHint: '8' },
+        { id: 'missions', label: 'Missions', icon: 'missions', badge: data.tasks.filter((t) => !t.completed).length, keyHint: '4' },
+        { id: 'focus', label: 'Focus & Blockit Lock', icon: 'clock', badge: (data.focusSessions || []).length, keyHint: '5' },
+        { id: 'innovation', label: 'Innovation Canvas', icon: 'innovation', badge: (data.ideas || []).length, keyHint: '6' },
+        { id: 'life-audit', label: 'Life Wheel & Weeks', icon: 'habits', keyHint: '7' },
         { id: 'settings', label: 'System Core', icon: 'settings' }
       ], [data]);
 
@@ -9344,6 +9022,9 @@ const NexoraContext = createContext(null);
         const q = searchQuery.trim().toLowerCase();
         if (!q) return [];
         const res = [];
+        if ('study vault'.includes(q) || 'revision'.includes(q) || '1-3-7'.includes(q)) {
+          res.push({ title: 'Study Vault', module: 'Execution Hub', tab: 'study-vault' });
+        }
         data.subjects.forEach((s) => {
           if (s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)) {
             res.push({ title: `${s.code} — ${s.name}`, module: 'Academy', tab: 'academy' });
@@ -9454,7 +9135,7 @@ const NexoraContext = createContext(null);
 
       return (
         <NexoraContext.Provider value={contextValue}>
-          <div className="min-h-screen flex flex-col lg:flex-row">
+          <div className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col lg:flex-row">
             {/* Reusable Notion-Inspired Mobile & Tablet Navigation Shell (< 1024px only; desktop untouched) */}
             <MobileTabletNav
               navItems={navItems}
@@ -9560,9 +9241,9 @@ const NexoraContext = createContext(null);
               onNotify={notify}
             />
 
-            {/* Architectural Sidebar (Desktop Only: 240px Fixed Collapsible Left Sidebar) */}
+            {/* Architectural Sidebar (Desktop Only: Fixed Left Sidebar) */}
             <aside
-              className={`hidden lg:flex border-r lg:min-h-screen shrink-0 flex-col justify-between transition-all duration-200 ${
+              className={`hidden lg:flex lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:overflow-y-auto border-r shrink-0 flex-col justify-between transition-all duration-200 ${
                 sidebarCollapsed ? 'lg:w-16' : 'lg:w-[240px]'
               }`}
               style={{
@@ -9659,7 +9340,7 @@ const NexoraContext = createContext(null);
 
                 <nav className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible pb-1 lg:pb-0">
                   {navItems
-                    .filter((item) => item.id !== 'settings' && !hiddenSidebarIds.includes(item.id))
+                    .filter((item) => item.id !== 'settings' && item.id !== 'study-vault' && !hiddenSidebarIds.includes(item.id))
                     .map((item, index) => {
                       const isActive = activeTab === item.id;
                       return (
@@ -9786,20 +9467,19 @@ const NexoraContext = createContext(null);
             </aside>
 
             {/* Main Content Shell */}
-            <div className="flex-1 flex flex-col min-w-0 min-h-screen pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pt-0 pb-20 lg:pb-0">
-              <main className="flex-1 min-w-0 p-3 sm:p-5 md:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+            <div className={`flex-1 flex flex-col min-w-0 max-w-full min-h-screen pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pt-0 pb-20 lg:pb-0 transition-all duration-200 ${
+              sidebarCollapsed ? 'lg:pl-16' : 'lg:pl-[240px]'
+            }`}>
+              <main className="flex-1 min-w-0 max-w-full p-3 sm:p-5 md:p-6 lg:p-8 max-w-7xl mx-auto w-full">
                 {renderActiveView()}
               </main>
               <footer
-                className="mt-auto min-h-[56px] px-5 py-3 border-t flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono"
+                className="mt-auto min-h-[48px] px-5 py-3 border-t flex items-center justify-between gap-2 text-[11px] font-mono"
                 style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--ink-muted)' }}
               >
                 <div className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />
-                  <span>FLUX | Personal Life &amp; Engineering OS</span>
-                </div>
-                <div className="tracking-wider uppercase" style={{ color: 'var(--ink-primary)' }}>
-                  DESIGNED &amp; DEVELOPED BY <span className="font-semibold">SHRISHAILA M</span>
+                  <span>FLUX // LOCAL-FIRST OS</span>
                 </div>
               </footer>
             </div>
@@ -9820,7 +9500,7 @@ const NexoraContext = createContext(null);
                       autoFocus
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Jump to module or search courses, missions, notes..."
+                      placeholder="Search modules, courses, tasks..."
                       className="w-full bg-transparent text-xs font-mono focus:outline-none"
                     />
                     <button
@@ -9859,7 +9539,7 @@ const NexoraContext = createContext(null);
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-64 overflow-y-auto">
-                      {navItems.map((item) => (
+                      {[...navItems, { id: 'study-vault', label: 'Study Vault', icon: 'memory' }].map((item) => (
                         <button
                           key={item.id}
                           type="button"
@@ -10091,7 +9771,7 @@ export const SignInScreen = ({ onAuth }) => {
                   type="text"
                   value={name}
                   onChange={e => { setName(e.target.value); setErr(""); }}
-                  placeholder="Shrishaila M"
+                  placeholder="Operator"
                   autoComplete="name"
                   className="arch-input w-full rounded-lg px-3 py-2.5 text-sm font-mono"
                   style={{ backgroundColor: "var(--bg-elevated)", color: "var(--ink-primary)" }}
@@ -10168,7 +9848,7 @@ export const SignInScreen = ({ onAuth }) => {
               <button
                 type="button"
                 onClick={() => {
-                  const operator = name.trim() || "Shrishaila M";
+                  const operator = name.trim() || "Operator";
                   saveAuth({ username: operator, hash: "", disabled: true });
                   onAuth(operator);
                 }}
@@ -10199,8 +9879,8 @@ export const SignInScreen = ({ onAuth }) => {
                 <button
                   type="button"
                   onClick={() => {
-                    saveAuth({ username: auth?.username || "Shrishaila M", hash: "", disabled: true });
-                    onAuth(auth?.username || "Shrishaila M");
+                    saveAuth({ username: auth?.username || "Operator", hash: "", disabled: true });
+                    onAuth(auth?.username || "Operator");
                   }}
                   className="px-2.5 py-1 rounded text-[10px] font-mono font-semibold arch-btn-primary"
                 >

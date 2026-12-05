@@ -90,15 +90,15 @@ export function resolveAssistantIntent(rawInput: string): AssistantAction[] {
   const actions: AssistantAction[] = [];
 
   const tabAliases: Array<{ keys: string[]; tab: string; label: string }> = [
-    { keys: ['today', 'home', 'dashboard', 'kpi'], tab: 'dashboard', label: 'Go to Today Dashboard' },
-    { keys: ['dayflow', 'schedule', 'timetable', 'calendar', 'exam'], tab: 'dayflow', label: 'Open Dayflow Planner' },
-    { keys: ['academy', 'course', 'attendance', 'subject'], tab: 'academy', label: 'Open Academy Matrix' },
-    { keys: ['vault', 'study', 'revision', '1-3-7', 'notes'], tab: 'study-vault', label: 'Open Study Vault' },
-    { keys: ['mission', 'task', 'todo', 'kanban'], tab: 'missions', label: 'Open Mission Control' },
-    { keys: ['focus', 'pomodoro', 'blockit', 'timer'], tab: 'focus', label: 'Open Focus & Blockit Lock' },
-    { keys: ['canvas', 'innovation', 'idea', 'wireframe'], tab: 'innovation', label: 'Open Innovation Canvas' },
-    { keys: ['life', 'wheel', 'weeks', 'memento'], tab: 'life-audit', label: 'Open Life Wheel & Weeks' },
-    { keys: ['setting', 'core', 'backup', 'json', 'pin', 'theme'], tab: 'settings', label: 'Open System Core Settings' },
+    { keys: ['today', 'home', 'dashboard', 'kpi'], tab: 'dashboard', label: 'Today' },
+    { keys: ['dayflow', 'schedule', 'timetable', 'calendar', 'exam'], tab: 'dayflow', label: 'Dayflow' },
+    { keys: ['academy', 'course', 'attendance', 'subject'], tab: 'academy', label: 'Academy' },
+    { keys: ['vault', 'study', 'revision', '1-3-7', 'notes'], tab: 'study-vault', label: 'Study Vault' },
+    { keys: ['mission', 'task', 'todo', 'kanban'], tab: 'missions', label: 'Missions' },
+    { keys: ['focus', 'pomodoro', 'blockit', 'timer'], tab: 'focus', label: 'Focus' },
+    { keys: ['canvas', 'innovation', 'idea', 'wireframe'], tab: 'innovation', label: 'Canvas' },
+    { keys: ['life', 'wheel', 'weeks', 'memento'], tab: 'life-audit', label: 'Life' },
+    { keys: ['setting', 'core', 'backup', 'json', 'pin', 'theme'], tab: 'settings', label: 'Settings' },
   ];
 
   for (const item of tabAliases) {
@@ -112,25 +112,25 @@ export function resolveAssistantIntent(rawInput: string): AssistantAction[] {
   if (focusMatch) {
     const mins = Number(focusMatch[1] || focusMatch[2] || focusMatch[3] || 25);
     const clamped = Math.max(5, Math.min(180, mins));
-    actions.push({ type: 'focus', label: `Start ${clamped}m Deep Work Sprint`, payload: clamped });
+    actions.push({ type: 'focus', label: `Focus ${clamped}m`, payload: clamped });
   }
 
   if (q.includes('paper') || q.includes('light')) {
-    actions.push({ type: 'theme', label: 'Switch to Editorial Paper Theme', payload: 'paper' });
+    actions.push({ type: 'theme', label: 'Paper Theme', payload: 'paper' });
   } else if (q.includes('obsidian') || q.includes('dark')) {
-    actions.push({ type: 'theme', label: 'Switch to Obsidian Precision Theme', payload: 'obsidian' });
+    actions.push({ type: 'theme', label: 'Obsidian Theme', payload: 'obsidian' });
   }
 
-  if (q.includes('pink')) actions.push({ type: 'audio', label: 'Play Pink Noise Focus Audio', payload: 'pink' });
-  else if (q.includes('brown')) actions.push({ type: 'audio', label: 'Play Brown Noise Focus Audio', payload: 'brown' });
-  else if (q.includes('white')) actions.push({ type: 'audio', label: 'Play White Noise Focus Audio', payload: 'white' });
+  if (q.includes('pink')) actions.push({ type: 'audio', label: 'Pink Noise', payload: 'pink' });
+  else if (q.includes('brown')) actions.push({ type: 'audio', label: 'Brown Noise', payload: 'brown' });
+  else if (q.includes('white')) actions.push({ type: 'audio', label: 'White Noise', payload: 'white' });
   else if (q.includes('40hz') || q.includes('binaural')) {
-    actions.push({ type: 'audio', label: 'Play 40Hz Binaural Audio', payload: 'binaural' });
+    actions.push({ type: 'audio', label: '40Hz Binaural', payload: 'binaural' });
   }
 
   actions.push({
     type: 'mission',
-    label: `Create Mission: "${rawInput.trim()}"`,
+    label: `Mission: "${rawInput.trim()}"`,
     payload: rawInput.trim(),
   });
 
@@ -183,7 +183,10 @@ export const MobileTabletNav: React.FC<MobileTabletNavProps> = ({
   const activePillRef = useRef<HTMLButtonElement | null>(null);
 
   const visibleNavItems = useMemo(
-    () => navItems.filter((item) => item.id !== 'settings' && !hiddenSidebarIds.includes(item.id)),
+    () =>
+      navItems.filter(
+        (item) => item.id !== 'settings' && item.id !== 'study-vault' && !hiddenSidebarIds.includes(item.id)
+      ),
     [navItems, hiddenSidebarIds]
   );
 
@@ -537,7 +540,7 @@ export const MobileTabletNav: React.FC<MobileTabletNavProps> = ({
                     FLUX OS &bull; LVL {telemetry.level}
                   </span>
                   <span style={{ color: 'var(--ink-primary)' }}>
-                    {telemetry.xpProgress}% TO NEXT LVL
+                    {telemetry.xpProgress}% XP
                   </span>
                 </div>
                 <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-elevated)' }}>
@@ -602,7 +605,7 @@ export const MobileTabletNav: React.FC<MobileTabletNavProps> = ({
                   }`}
                 >
                   {renderIcon('settings', 14)}
-                  <span>System Core &amp; Backups</span>
+                  <span>System Core</span>
                 </button>
                 <button
                   type="button"
@@ -612,10 +615,10 @@ export const MobileTabletNav: React.FC<MobileTabletNavProps> = ({
                   }}
                   className="py-2 px-3 rounded-xl text-xs font-mono inline-flex items-center gap-1.5 arch-btn-ghost"
                   style={{ color: 'var(--status-err)' }}
-                  title="Factory Reset / Wipe Local Data"
+                  title="Reset Local Data"
                 >
                   {renderIcon('trash', 13)}
-                  <span>Bin / Wipe</span>
+                  <span>Reset</span>
                 </button>
               </div>
             </div>
@@ -624,7 +627,7 @@ export const MobileTabletNav: React.FC<MobileTabletNavProps> = ({
             <div className="space-y-2">
               <div className="flex items-center justify-between px-1">
                 <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                  WORKSPACE MODULES ({visibleNavItems.length})
+                  MODULES ({visibleNavItems.length})
                 </span>
                 {hiddenSidebarIds.length > 0 && (
                   <button
@@ -680,7 +683,7 @@ export const MobileTabletNav: React.FC<MobileTabletNavProps> = ({
               style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--ink-muted)' }}
             >
               <span>ACTIVE: {activeModuleItem?.label?.toUpperCase()}</span>
-              <span>LOCAL-FIRST &bull; ZERO CLOUD</span>
+              <span>LOCAL-FIRST</span>
             </div>
           </div>
         </div>
@@ -704,7 +707,7 @@ export const MobileTabletNav: React.FC<MobileTabletNavProps> = ({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    FLUX COMMAND ASSISTANT
+                    ASSISTANT
                   </span>
                   <button
                     type="button"
@@ -754,9 +757,9 @@ export const MobileTabletNav: React.FC<MobileTabletNavProps> = ({
                     {[
                       { label: 'Focus 25m', action: () => { onQuickStartFocus(25); setAssistantOpen(false); } },
                       { label: 'Dayflow', action: () => handleSelectNav('dayflow') },
-                      { label: 'Study Vault', action: () => handleSelectNav('study-vault') },
-                      { label: 'Toggle Theme', action: () => { onToggleTheme(activeTheme === 'paper' ? 'obsidian' : 'paper'); setAssistantOpen(false); } },
-                      { label: 'Command Palette', action: () => { setAssistantOpen(false); onOpenCommandPalette(); } },
+                      { label: 'Missions', action: () => handleSelectNav('missions') },
+                      { label: 'Theme', action: () => { onToggleTheme(activeTheme === 'paper' ? 'obsidian' : 'paper'); setAssistantOpen(false); } },
+                      { label: 'Commands', action: () => { setAssistantOpen(false); onOpenCommandPalette(); } },
                     ].map((chip) => (
                       <button
                         key={chip.label}
@@ -782,7 +785,7 @@ export const MobileTabletNav: React.FC<MobileTabletNavProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
-                    QUICK CREATE IN FLUX
+                    QUICK CREATE
                   </span>
                   <button
                     type="button"
@@ -821,12 +824,12 @@ export const MobileTabletNav: React.FC<MobileTabletNavProps> = ({
                     onChange={(e) => setCreateTitle(e.target.value)}
                     placeholder={
                       createType === 'mission'
-                        ? 'Mission title...'
+                        ? 'Mission...'
                         : createType === 'dayflow'
-                        ? 'Dayflow task or inbox note...'
+                        ? 'Dayflow note...'
                         : createType === 'revision'
-                        ? 'Topic for +1 / +3 / +7 schedule...'
-                        : 'Course name...'
+                        ? 'Topic...'
+                        : 'Course...'
                     }
                     className="flex-1 min-w-0 arch-input rounded-xl px-3 py-2 text-xs"
                   />
@@ -909,7 +912,7 @@ export const MobileTabletNav: React.FC<MobileTabletNavProps> = ({
                       if (!assistantOpen) setAssistantOpen(true);
                     }}
                     aria-label="FLUX Assistant and Quick Search"
-                    placeholder="Ask FLUX or quick command..."
+                    placeholder="Command or search..."
                     className="flex-1 min-w-0 bg-transparent text-xs font-sans focus:outline-none"
                     style={{ color: 'var(--ink-primary)' }}
                   />
