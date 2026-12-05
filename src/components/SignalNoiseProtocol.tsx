@@ -1237,7 +1237,8 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
       for (let c = 0; c < MESH_COLS; c++) {
         const rowOffset = c * MESH_ROWS;
         const heat = f.currHeat[c];
-        const heatBlend = smoothstep(0.18, 0.85, heat);
+        const localStress = Math.max(0, (f.currLocalNoise[c] - 0.56) * 1.45) * (1.0 - f.currLocalLock[c] * 0.8);
+        const heatBlend = Math.min(1, Math.max(smoothstep(0.18, 0.85, heat), localStress));
 
         for (let r = 0; r < MESH_ROWS; r++) {
           const idx = rowOffset + r;
