@@ -12,6 +12,11 @@ export interface MoodboardItem {
   width: number;
   height: number;
   addedAt: number;
+  fit?: 'cover' | 'contain';
+  scale?: number;
+  posX?: number;
+  posY?: number;
+  span?: 1 | 2;
 }
 
 export interface VisualDirectionBoardProps {
@@ -67,6 +72,20 @@ export function parseMoodboardItems(raw: string | null | undefined): MoodboardIt
       const addedAt =
         typeof record.addedAt === 'number' && Number.isFinite(record.addedAt) ? record.addedAt : 0;
       const name = typeof record.name === 'string' && record.name.trim().length > 0 ? record.name.trim() : undefined;
+      const fit = record.fit === 'contain' ? 'contain' : undefined;
+      const scale =
+        typeof record.scale === 'number' && Number.isFinite(record.scale) && record.scale !== 1
+          ? Math.max(1, Math.min(2.5, record.scale))
+          : undefined;
+      const posX =
+        typeof record.posX === 'number' && Number.isFinite(record.posX) && record.posX !== 50
+          ? Math.max(0, Math.min(100, Math.round(record.posX)))
+          : undefined;
+      const posY =
+        typeof record.posY === 'number' && Number.isFinite(record.posY) && record.posY !== 50
+          ? Math.max(0, Math.min(100, Math.round(record.posY)))
+          : undefined;
+      const span: 2 | undefined = record.span === 2 ? 2 : undefined;
       items.push({
         id: record.id,
         dataUrl: record.dataUrl,
@@ -74,6 +93,11 @@ export function parseMoodboardItems(raw: string | null | undefined): MoodboardIt
         width,
         height,
         addedAt,
+        ...(fit ? { fit } : {}),
+        ...(scale !== undefined ? { scale } : {}),
+        ...(posX !== undefined ? { posX } : {}),
+        ...(posY !== undefined ? { posY } : {}),
+        ...(span ? { span } : {}),
       });
     }
     return items;
@@ -106,6 +130,51 @@ export function removeMoodboardItem(
   id: string
 ): MoodboardItem[] {
   return items.filter((item) => item.id !== id);
+}
+
+export function updateMoodboardItem(
+  items: readonly MoodboardItem[],
+  id: string,
+  patch: Partial<Pick<MoodboardItem, 'fit' | 'scale' | 'posX' | 'posY' | 'span'>>
+): MoodboardItem[] {
+  return items.map((item) => {
+    if (item.id !== id) return item;
+    const nextScale =
+      patch.scale !== undefined && Number.isFinite(patch.scale)
+        ? Math.max(1, Math.min(2.5, +patch.scale.toFixed(2)))
+        : item.scale ?? 1;
+    const nextPosX =
+      patch.posX !== undefined && Number.isFinite(patch.posX)
+        ? Math.max(0, Math.min(100, Math.round(patch.posX)))
+        : item.posX ?? 50;
+    const nextPosY =
+      patch.posY !== undefined && Number.isFinite(patch.posY)
+        ? Math.max(0, Math.min(100, Math.round(patch.posY)))
+        : item.posY ?? 50;
+    return {
+      ...item,
+      fit: patch.fit ?? item.fit ?? 'cover',
+      scale: nextScale,
+      posX: nextPosX,
+      posY: nextPosY,
+      span: patch.span ?? item.span ?? 1,
+    };
+  });
+}
+
+export function reorderMoodboardItems(
+  items: readonly MoodboardItem[],
+  fromId: string,
+  toId: string
+): MoodboardItem[] {
+  if (fromId === toId) return [...items];
+  const fromIdx = items.findIndex((i) => i.id === fromId);
+  const toIdx = items.findIndex((i) => i.id === toId);
+  if (fromIdx === -1 || toIdx === -1) return [...items];
+  const next = [...items];
+  const [moved] = next.splice(fromIdx, 1);
+  next.splice(toIdx, 0, moved);
+  return next;
 }
 
 export function loadMoodboardItems(
@@ -217,6 +286,7 @@ export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ them
   const [storageError, setStorageError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isZoomed, setIsZoomed] = useState(false);
+  const [dragTileId, setDragTileId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const errorTimerRef = useRef<number | null>(null);
@@ -315,6 +385,7 @@ export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ them
   };
 
   const handleDragOver = (e: React.DragEvent<HTMLElement>) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return;
     e.preventDefault();
     e.stopPropagation();
     if (!isDragging) {
@@ -331,11 +402,40 @@ export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ them
   };
 
   const handleDrop = (e: React.DragEvent<HTMLElement>) => {
+    if (!e.dataTransfer?.files?.length) {
+      setIsDragging(false);
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-    void ingestFiles(e.dataTransfer?.files);
+    void ingestFiles(e.dataTransfer.files);
   };
+
+  const handleUpdateItem = useCallback(
+    (id: string, patch: Partial<Pick<MoodboardItem, 'fit' | 'scale' | 'posX' | 'posY' | 'span'>>) => {
+      const next = updateMoodboardItem(items, id, patch);
+      const saved = saveMoodboardItems(next);
+      if (saved.ok) {
+        setItems(next);
+        setStorageError(null);
+      } else {
+        showStorageError(saved.error ?? 'STORAGE FULL');
+      }
+    },
+    [items, showStorageError]
+  );
+
+  const handleReorder = useCallback(
+    (fromId: string, toId: string) => {
+      const next = reorderMoodboardItems(items, fromId, toId);
+      const saved = saveMoodboardItems(next);
+      if (saved.ok) {
+        setItems(next);
+      }
+    },
+    [items]
+  );
 
   const handleRemove = useCallback(
     (id: string) => {
@@ -455,47 +555,77 @@ export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ them
           </button>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="group relative aspect-[4/3] w-full min-w-0 overflow-hidden"
-                style={{
-                  backgroundColor: 'var(--bg-elevated)',
-                  border: '1px solid var(--border-hairline)',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setActiveId(item.id)}
-                  aria-label={item.name ? `View ${item.name}` : 'View'}
-                  className="block w-full h-full p-0 m-0 cursor-pointer focus:outline-none"
-                >
-                  <img
-                    src={item.dataUrl}
-                    alt={item.name ?? 'REF'}
-                    loading="lazy"
-                    className="w-full h-full object-cover block transition-transform duration-150 group-hover:scale-[1.02]"
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleRemove(item.id);
+            {items.map((item) => {
+              const fit = item.fit ?? 'cover';
+              const scale = item.scale ?? 1;
+              const posX = item.posX ?? 50;
+              const posY = item.posY ?? 50;
+              const spanClass = item.span === 2 ? 'col-span-2 aspect-[16/9]' : 'aspect-[4/3]';
+              return (
+                <div
+                  key={item.id}
+                  draggable
+                  onDragStart={() => setDragTileId(item.id)}
+                  onDragOver={(e) => {
+                    if (dragTileId && dragTileId !== item.id) e.preventDefault();
                   }}
-                  aria-label="Remove"
-                  title="Remove"
-                  className="absolute top-1 right-1 w-6 h-6 flex items-center justify-center font-mono text-xs leading-none opacity-85 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                  onDrop={(e) => {
+                    if (dragTileId && dragTileId !== item.id) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleReorder(dragTileId, item.id);
+                    }
+                    setDragTileId(null);
+                  }}
+                  onDragEnd={() => setDragTileId(null)}
+                  className={`group relative w-full min-w-0 overflow-hidden ${spanClass} ${
+                    dragTileId === item.id ? 'opacity-50' : ''
+                  }`}
                   style={{
-                    backgroundColor: isPaper ? 'rgba(255,255,255,0.9)' : 'rgba(9,9,11,0.82)',
-                    color: 'var(--ink-primary)',
-                    border: '1px solid var(--border-elevated)',
+                    backgroundColor: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-hairline)',
                   }}
                 >
-                  ×
-                </button>
-              </div>
-            ))}
+                  <button
+                    type="button"
+                    onClick={() => setActiveId(item.id)}
+                    aria-label={item.name ? `Adjust ${item.name}` : 'Adjust'}
+                    className="block w-full h-full p-0 m-0 cursor-pointer focus:outline-none overflow-hidden"
+                  >
+                    <img
+                      src={item.dataUrl}
+                      alt={item.name ?? 'REF'}
+                      loading="lazy"
+                      className={`w-full h-full block transition-transform duration-150 ${
+                        fit === 'contain' ? 'object-contain' : 'object-cover'
+                      }`}
+                      style={{
+                        objectPosition: `${posX}% ${posY}%`,
+                        transform: scale !== 1 ? `scale(${scale})` : undefined,
+                        transformOrigin: `${posX}% ${posY}%`,
+                      }}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemove(item.id);
+                    }}
+                    aria-label="Remove"
+                    title="Remove"
+                    className="absolute top-1 right-1 w-6 h-6 flex items-center justify-center font-mono text-xs leading-none opacity-85 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                    style={{
+                      backgroundColor: isPaper ? 'rgba(255,255,255,0.9)' : 'rgba(9,9,11,0.82)',
+                      color: 'var(--ink-primary)',
+                      border: '1px solid var(--border-elevated)',
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -567,6 +697,108 @@ export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ them
                   Close
                 </button>
               </div>
+            </div>
+
+            {/* Compact Image Adjustment Controls */}
+            <div
+              className="flex flex-wrap items-center gap-3 px-3 py-2 font-mono text-[10px]"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                borderBottom: '1px solid var(--border-hairline)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  handleUpdateItem(activeItem.id, {
+                    fit: (activeItem.fit ?? 'cover') === 'cover' ? 'contain' : 'cover',
+                  })
+                }
+                className="px-2 py-1 border uppercase cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--ink-primary)',
+                  borderColor: 'var(--border-elevated)',
+                }}
+              >
+                {(activeItem.fit ?? 'cover').toUpperCase()}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleUpdateItem(activeItem.id, { span: activeItem.span === 2 ? 1 : 2 })
+                }
+                className="px-2 py-1 border uppercase cursor-pointer"
+                style={{
+                  backgroundColor: activeItem.span === 2 ? 'var(--accent)' : 'var(--bg-surface)',
+                  color: activeItem.span === 2 ? 'var(--accent-fg)' : 'var(--ink-primary)',
+                  borderColor: 'var(--border-elevated)',
+                }}
+              >
+                {activeItem.span === 2 ? '2X WIDE' : '1X TILE'}
+              </button>
+              <label className="flex items-center gap-1.5">
+                <span style={{ color: 'var(--ink-muted)' }}>ZOOM</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={2.5}
+                  step={0.1}
+                  value={activeItem.scale ?? 1}
+                  onChange={(e) =>
+                    handleUpdateItem(activeItem.id, { scale: parseFloat(e.target.value) })
+                  }
+                  className="w-16 accent-current cursor-pointer"
+                />
+              </label>
+              <label className="flex items-center gap-1.5">
+                <span style={{ color: 'var(--ink-muted)' }}>X</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={activeItem.posX ?? 50}
+                  onChange={(e) =>
+                    handleUpdateItem(activeItem.id, { posX: parseInt(e.target.value, 10) })
+                  }
+                  className="w-14 accent-current cursor-pointer"
+                />
+              </label>
+              <label className="flex items-center gap-1.5">
+                <span style={{ color: 'var(--ink-muted)' }}>Y</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={activeItem.posY ?? 50}
+                  onChange={(e) =>
+                    handleUpdateItem(activeItem.id, { posY: parseInt(e.target.value, 10) })
+                  }
+                  className="w-14 accent-current cursor-pointer"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  handleUpdateItem(activeItem.id, {
+                    fit: 'cover',
+                    scale: 1,
+                    posX: 50,
+                    posY: 50,
+                    span: 1,
+                  })
+                }
+                className="px-2 py-1 border uppercase cursor-pointer ml-auto"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--ink-muted)',
+                  borderColor: 'var(--border-hairline)',
+                }}
+              >
+                RESET
+              </button>
             </div>
 
             {/* Image viewport */}

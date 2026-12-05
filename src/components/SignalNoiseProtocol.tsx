@@ -379,6 +379,15 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
     entropy: string;
   } | null>(null);
 
+  const trajectoryContainerRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    taskId: string;
+    startX: number;
+    origStart: number;
+    moved: boolean;
+  } | null>(null);
+  const [dragQueueId, setDragQueueId] = useState<string | null>(null);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -1666,7 +1675,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                   ))}
                 </div>
 
-                <div className="relative z-10 w-full my-1.5" style={{ height: `${trajectoryHeightPx}px` }}>
+                <div ref={trajectoryContainerRef} className="relative z-10 w-full my-1.5" style={{ height: `${trajectoryHeightPx}px` }}>
                   {taskLanes.map(({ task, endHour, topPx }) => {
                     const startPct = (task.start / TOTAL_HOURS) * 100;
                     const widthPct = (task.duration / TOTAL_HOURS) * 100;
@@ -1675,16 +1684,51 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                       <button
                         key={task.id}
                         type="button"
-                        onClick={() => handleToggleTask(task.id)}
+                        onPointerDown={(e) => {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          dragStateRef.current = {
+                            taskId: task.id,
+                            startX: e.clientX,
+                            origStart: task.start,
+                            moved: false,
+                          };
+                        }}
+                        onPointerMove={(e) => {
+                          const ds = dragStateRef.current;
+                          const rect = trajectoryContainerRef.current?.getBoundingClientRect();
+                          if (!ds || ds.taskId !== task.id || !rect || rect.width <= 0) return;
+                          const dx = e.clientX - ds.startX;
+                          if (Math.abs(dx) > 6) ds.moved = true;
+                          if (!ds.moved) return;
+                          const deltaHours = (dx / rect.width) * TOTAL_HOURS;
+                          const maxStart = Math.max(0, TOTAL_HOURS - task.duration);
+                          const snapped = Math.max(0, Math.min(maxStart, snapHalf(ds.origStart + deltaHours)));
+                          setTasks((prev) =>
+                            prev.map((item) => (item.id === task.id ? { ...item, start: snapped } : item))
+                          );
+                        }}
+                        onPointerUp={(e) => {
+                          const ds = dragStateRef.current;
+                          dragStateRef.current = null;
+                          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                            e.currentTarget.releasePointerCapture(e.pointerId);
+                          }
+                          if (!ds || !ds.moved) {
+                            handleToggleTask(task.id);
+                          } else {
+                            showToast(`MOVED ${task.code} TO ${task.start}h`);
+                          }
+                        }}
                         style={{
                           left: `${startPct}%`,
                           width: `${widthPct}%`,
                           top: `${topPx}px`,
+                          touchAction: 'none',
                           backgroundColor: task.completed ? 'var(--accent)' : 'var(--bg-surface)',
                           color: task.completed ? 'var(--accent-fg)' : 'var(--ink-primary)',
                           borderColor: 'var(--border-elevated)',
                         }}
-                        className="absolute h-[42px] px-2.5 py-1 border cursor-pointer transition-all duration-300 select-none flex flex-col justify-between text-left"
+                        className="absolute h-[42px] px-2.5 py-1 border cursor-grab active:cursor-grabbing transition-colors duration-200 select-none flex flex-col justify-between text-left"
                       >
                         <div className="flex items-center justify-between gap-1.5 overflow-hidden w-full">
                           <div className="flex items-center gap-1.5 truncate">
@@ -2188,13 +2232,38 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                     return (
                       <div
                         key={task.id}
-                        className="flex items-center justify-between p-2 border transition-colors duration-200"
+                        draggable
+                        onDragStart={() => setDragQueueId(task.id)}
+                        onDragOver={(e) => {
+                          if (dragQueueId && dragQueueId !== task.id) e.preventDefault();
+                        }}
+                        onDrop={(e) => {
+                          if (dragQueueId && dragQueueId !== task.id) {
+                            e.preventDefault();
+                            commitTasksWithTop3Sync((prev) => {
+                              const fromIdx = prev.findIndex((t) => t.id === dragQueueId);
+                              const toIdx = prev.findIndex((t) => t.id === task.id);
+                              if (fromIdx === -1 || toIdx === -1) return prev;
+                              const next = [...prev];
+                              const [moved] = next.splice(fromIdx, 1);
+                              next.splice(toIdx, 0, moved);
+                              return next;
+                            });
+                            showToast('QUEUE REORDERED');
+                          }
+                          setDragQueueId(null);
+                        }}
+                        onDragEnd={() => setDragQueueId(null)}
+                        className={`flex items-center justify-between p-2 border transition-colors duration-200 cursor-grab active:cursor-grabbing ${
+                          dragQueueId === task.id ? 'opacity-50' : ''
+                        }`}
                         style={{
                           backgroundColor: task.completed ? 'var(--accent)' : 'var(--bg-elevated)',
                           color: task.completed ? 'var(--accent-fg)' : 'var(--ink-primary)',
                           borderColor: 'var(--border-elevated)',
                         }}
                       >
+                        <span className="font-mono text-[10px] mr-1.5 opacity-50 select-none" aria-hidden="true">⋮⋮</span>
                         <button
                           type="button"
                           onClick={() => handleToggleTask(task.id)}
