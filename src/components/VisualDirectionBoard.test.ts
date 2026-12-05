@@ -7,10 +7,13 @@ import {
   MOODBOARD_STORAGE_KEY,
   appendMoodboardItems,
   clampImageDimensions,
+  clampCustomAspect,
+  getEffectiveAspect,
   loadMoodboardItems,
   parseMoodboardItems,
   removeMoodboardItem,
   saveMoodboardItems,
+  updateMoodboardItem,
   type MoodboardItem,
 } from './VisualDirectionBoard.tsx';
 
@@ -186,4 +189,35 @@ test('saveMoodboardItems and loadMoodboardItems handle roundtrip and storage quo
   const errRes = saveMoodboardItems(sample, fullStorage);
   assert.equal(errRes.ok, false);
   assert.equal(errRes.error, 'STORAGE FULL');
+});
+
+test('customAspect free-ratio clamping, persistence, and reset in updateMoodboardItem', () => {
+  assert.equal(clampCustomAspect(0.1), 0.35);
+  assert.equal(clampCustomAspect(9.5), 3.2);
+  assert.equal(clampCustomAspect(1.856), 1.86);
+
+  const items: MoodboardItem[] = [
+    { id: 'ref-a', dataUrl: 'data:image/jpeg;base64,abc', width: 900, height: 600, addedAt: 1 },
+  ];
+  assert.equal(getEffectiveAspect(items[0]), 1.33);
+
+  const updated = updateMoodboardItem(items, 'ref-a', {
+    customAspect: 0.65,
+    span: 2,
+    fit: 'contain',
+    scale: 1.4,
+    posX: 25,
+    posY: 75,
+  });
+  assert.equal(updated[0].customAspect, 0.65);
+  assert.equal(getEffectiveAspect(updated[0]), 0.65);
+  assert.equal(updated[0].span, 2);
+  assert.equal(updated[0].fit, 'contain');
+
+  const reparsed = parseMoodboardItems(JSON.stringify(updated));
+  assert.equal(reparsed[0].customAspect, 0.65);
+
+  const reset = updateMoodboardItem(updated, 'ref-a', { customAspect: null, span: 1 });
+  assert.equal(reset[0].customAspect, undefined);
+  assert.equal(getEffectiveAspect(reset[0]), 1.33);
 });

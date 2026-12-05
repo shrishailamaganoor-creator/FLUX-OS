@@ -15,4 +15,5 @@ description: >-
    - Copy `dist/assets/index-*.js` to `compiled/app.js` and `public/compiled/app.js`.
    - Copy `dist/assets/index-*.css` to `compiled/app.css` and `public/compiled/app.css`.
    - Verify SHA-256 hashes match across `dist/assets/`, `compiled/`, and `public/compiled/`.
-6. Commit staged changes and push to `origin main` only when requested by the user.
+6. Start or confirm a live local preview server (`npx vite preview --port 4173 --host localhost` as a daemon if not already running) and include the exact `http://localhost:<port>/` link in the response so the user can inspect the build immediately.
+7. Commit staged changes and push to `origin main` only when requested by the user.

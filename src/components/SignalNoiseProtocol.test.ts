@@ -3,14 +3,25 @@ import assert from 'node:assert/strict';
 import {
   MAX_SIGNAL_TASKS,
   TOTAL_HOURS,
+  addNoiseBinItem,
   addSignalTask,
   adjustRecoveryBlock,
   autoArrangeSignalTasks,
   canAddSignalTask,
+  computeEnergyCurvePoints,
+  computeNowMarkerPosition,
+  computeSignalMetrics,
+  createDefaultNoiseBin,
   createDefaultRecoveryBlocks,
   createDefaultSignalTasks,
+  cropBlockEdge,
+  formatLocalClock,
+  formatTimelineAxisHour,
+  removeNoiseBinItem,
   syncSignalTasksWithTop3,
   tasksToTop3Slots,
+  toggleEnergyPeak,
+  type RecoveryBlock,
   type SignalTask,
 } from './SignalNoiseProtocol.tsx';
 
@@ -145,4 +156,150 @@ test('syncSignalTasksWithTop3 and tasksToTop3Slots stay bidirectionally synchron
     { text: 'DBMS INDEXING', done: false },
     { text: '', done: false },
   ]);
+});
+
+test('computeSignalMetrics and Noise Bin parking lot helpers reflect calm vs turbulent states', () => {
+  const calmTasks = createDefaultSignalTasks().map((t) => ({ ...t, completed: true }));
+  const calm = computeSignalMetrics(calmTasks, []);
+  assert.equal(calm.completedCount, 3);
+  assert.equal(calm.signalRatioPct, 100);
+  assert.equal(calm.waveStatus, 'CALM');
+
+  const turbulent = computeSignalMetrics(
+    calmTasks.map((t, idx) => (idx === 0 ? { ...t, completed: false } : t)),
+    [{ hour: 6, intensity: 0.9 }]
+  );
+  assert.equal(turbulent.waveStatus, 'TURBULENT');
+  assert.ok(turbulent.signalRatioPct < 100);
+
+  let bin = createDefaultNoiseBin();
+  bin = addNoiseBinItem(bin, '  check slack messages  ');
+  bin = addNoiseBinItem(bin, '   ');
+  assert.equal(bin.length, 1);
+  assert.equal(bin[0].text, 'CHECK SLACK MESSAGES');
+
+  bin = removeNoiseBinItem(bin, bin[0].id);
+  assert.equal(bin.length, 0);
+});
+
+test('cropBlockEdge resizes left & right edges (0.5h snap, 0..18h clamp) on SignalTask and Curve blocks', () => {
+  const task: SignalTask = {
+    id: 'st-crop',
+    code: 'ST-01',
+    name: 'DEEP WORK',
+    start: 4.0,
+    duration: 3.0, // ends at 7.0
+    weight: 1.5,
+    completed: true,
+  };
+
+  // Left-edge drag inward to 5.24 -> snaps to 5.0, right end stays clamped at 7.0 (duration = 2.0)
+  const leftIn = cropBlockEdge(task, 'left', 5.24);
+  assert.equal(leftIn.start, 5.0);
+  assert.equal(leftIn.duration, 2.0);
+  assert.equal(leftIn.start + leftIn.duration, 7.0);
+
+  // Left-edge drag past right end (e.g. 9.5) -> clamps to min 0.5h duration (start 6.5, duration 0.5)
+  const leftMin = cropBlockEdge(task, 'left', 9.5);
+  assert.equal(leftMin.start, 6.5);
+  assert.equal(leftMin.duration, 0.5);
+
+  // Left-edge drag below 0 -> clamps start to 0, end stays 7.0 (duration 7.0)
+  const leftZero = cropBlockEdge(task, 'left', -2.0);
+  assert.equal(leftZero.start, 0);
+  assert.equal(leftZero.duration, 7.0);
+
+  // Right-edge drag outward to 10.26 -> snaps to 10.5 (start stays 4.0, duration = 6.5)
+  const rightOut = cropBlockEdge(task, 'right', 10.26);
+  assert.equal(rightOut.start, 4.0);
+  assert.equal(rightOut.duration, 6.5);
+
+  // Right-edge drag beyond 18h -> clamps to 18.0 (duration = 14.0)
+  const rightMax = cropBlockEdge(task, 'right', 21.0);
+  assert.equal(rightMax.start, 4.0);
+  assert.equal(rightMax.duration, 14.0);
+
+  // Right-edge drag below start -> clamps min 0.5h
+  const rightMin = cropBlockEdge(task, 'right', 1.0);
+  assert.equal(rightMin.start, 4.0);
+  assert.equal(rightMin.duration, 0.5);
+
+  // Curve blocks (meal, exercise, break, focus) work identically and autoArrange skips focus blocks
+  const focusBlock: RecoveryBlock = {
+    id: 'focus-1',
+    label: 'FOCUS',
+    start: 2.0,
+    duration: 2.0,
+    type: 'focus',
+  };
+  const croppedFocus = cropBlockEdge(focusBlock, 'right', 5.5);
+  assert.equal(croppedFocus.start, 2.0);
+  assert.equal(croppedFocus.duration, 3.5);
+
+  // Cropping a completed task updates Signal Ratio immediately when paired with uncompleted tasks
+  const pair: SignalTask[] = [
+    { ...task, start: 1.0, duration: 1.0, completed: true },
+    { id: 'st-2', code: 'ST-02', name: 'BUILD', start: 5.0, duration: 5.0, weight: 1.0, completed: false },
+  ];
+  const beforeMetrics = computeSignalMetrics(pair, []);
+  const expandedFirst = cropBlockEdge(pair[0], 'right', 6.0); // duration 1h -> 5h
+  const afterMetrics = computeSignalMetrics([expandedFirst, pair[1]], []);
+  assert.ok(afterMetrics.signalRatioPct > beforeMetrics.signalRatioPct);
+});
+
+test('Wake Up Sync axis formatting and live NOW marker positioning across 0..18h', () => {
+  // Unsynced default labels
+  assert.equal(formatTimelineAxisHour(0, null), '00h');
+  assert.equal(formatTimelineAxisHour(18, null), '18h');
+  assert.equal(computeNowMarkerPosition(null, Date.now()).visible, false);
+
+  // Local 07:30 wake timestamp
+  const wakeDate = new Date(2026, 4, 15, 7, 30, 0, 0);
+  const wakeMs = wakeDate.getTime();
+  assert.equal(formatLocalClock(wakeMs), '07:30');
+  assert.equal(formatTimelineAxisHour(0, wakeMs), '07:30');
+  assert.equal(formatTimelineAxisHour(4, wakeMs), '11:30');
+  assert.equal(formatTimelineAxisHour(18, wakeMs), '01:30');
+
+  // NOW at +4.5h (25% of 18h)
+  const atMid = computeNowMarkerPosition(wakeMs, wakeMs + 4.5 * 3_600_000);
+  assert.equal(atMid.visible, true);
+  assert.equal(atMid.elapsedHours, 4.5);
+  assert.equal(atMid.pct, 25);
+  assert.equal(atMid.formattedClock, '12:00');
+
+  // Out of 0..18h bounds
+  assert.equal(computeNowMarkerPosition(wakeMs, wakeMs - 1000).visible, false);
+  assert.equal(computeNowMarkerPosition(wakeMs, wakeMs + 18.5 * 3_600_000).visible, false);
+});
+
+test('toggleEnergyPeak and computeEnergyCurvePoints produce sharp upward deflections & tier curve levels', () => {
+  const res1 = toggleEnergyPeak([], 6.12, 'peak');
+  assert.equal(res1.action, 'added');
+  assert.equal(res1.peaks.length, 1);
+  assert.equal(res1.peaks[0].hour, 6.0);
+  assert.equal(res1.peaks[0].tier, 'peak');
+
+  // Clicking nearby toggles peak off
+  const res2 = toggleEnergyPeak(res1.peaks, 6.2, 'peak');
+  assert.equal(res2.action, 'removed');
+  assert.equal(res2.peaks.length, 0);
+
+  // Curve trace with recovery block, focus block, and energy peak
+  const blocks: RecoveryBlock[] = [
+    { id: 'm1', label: 'MEAL', start: 2.0, duration: 1.0, type: 'meal' },
+    { id: 'f1', label: 'FOCUS', start: 10.0, duration: 2.0, type: 'focus' },
+  ];
+  const peaks = toggleEnergyPeak([], 6.0, 'peak').peaks;
+  const pts = computeEnergyCurvePoints(blocks, [], peaks, 180);
+
+  const atMeal = pts.find((p) => Math.abs(p.hour - 2.5) < 0.08)!;
+  const atFocus = pts.find((p) => Math.abs(p.hour - 11.0) < 0.08)!;
+  const atPeak = pts.find((p) => Math.abs(p.hour - 6.0) < 0.08)!;
+  const atSteady = pts.find((p) => Math.abs(p.hour - 15.0) < 0.08)!;
+
+  // Smaller SVG y = higher energy on screen
+  assert.ok(atPeak.y < atSteady.y - 20, `Peak y=${atPeak.y} should deflect sharply upward above steady y=${atSteady.y}`);
+  assert.ok(atFocus.y < atSteady.y - 15, `Focus y=${atFocus.y} should sit in PEAK FOCUS tier above steady y=${atSteady.y}`);
+  assert.ok(atMeal.y > atSteady.y + 20, `Meal y=${atMeal.y} should sit in RECOVERY tier below steady y=${atSteady.y}`);
 });

@@ -7,6 +7,10 @@ export const STORAGE_KEY = 'FLUX_SIGNAL_NOISE_V1';
 const MESH_COLS = 260;
 const MESH_ROWS = 72;
 
+export type RecoveryBlockType = 'meal' | 'exercise' | 'break' | 'focus';
+
+export type EnergyTier = 'peak' | 'steady' | 'recovery';
+
 export interface SignalTask {
   id: string;
   code: string;
@@ -22,7 +26,14 @@ export interface RecoveryBlock {
   label: string;
   start: number;
   duration: number;
-  type: 'meal' | 'exercise';
+  type: RecoveryBlockType;
+}
+
+export interface EnergyPeak {
+  id: string;
+  hour: number;
+  intensity: number;
+  tier: EnergyTier;
 }
 
 export interface NoiseSpike {
@@ -30,10 +41,19 @@ export interface NoiseSpike {
   intensity: number;
 }
 
+export interface NoiseBinItem {
+  id: string;
+  text: string;
+  createdAt: number;
+}
+
 export interface SignalNoisePersistedState {
   tasks: SignalTask[];
   fixedBlocks: RecoveryBlock[];
   spikes: NoiseSpike[];
+  noiseBin?: NoiseBinItem[];
+  wakeUpTimestamp?: number | null;
+  energyPeaks?: EnergyPeak[];
 }
 
 export interface Top3PrioritySlot {
@@ -102,6 +122,179 @@ function snapHalf(value: number): number {
   return Math.round(value * 2) / 2;
 }
 
+function snapQuarter(value: number): number {
+  return Math.round(value * 4) / 4;
+}
+
+export function formatLocalClock(timestampMs: number): string {
+  const date = new Date(timestampMs);
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function formatTimelineAxisHour(
+  offsetHour: number,
+  wakeUpTimestamp?: number | null
+): string {
+  if (
+    wakeUpTimestamp === null ||
+    wakeUpTimestamp === undefined ||
+    !Number.isFinite(wakeUpTimestamp)
+  ) {
+    return `${String(offsetHour).padStart(2, '0')}h`;
+  }
+  return formatLocalClock(wakeUpTimestamp + offsetHour * 3_600_000);
+}
+
+export function computeNowMarkerPosition(
+  wakeUpTimestamp?: number | null,
+  nowMs: number = Date.now()
+): {
+  visible: boolean;
+  elapsedHours: number;
+  pct: number;
+  formattedClock: string;
+} {
+  if (
+    wakeUpTimestamp === null ||
+    wakeUpTimestamp === undefined ||
+    !Number.isFinite(wakeUpTimestamp) ||
+    !Number.isFinite(nowMs)
+  ) {
+    return { visible: false, elapsedHours: 0, pct: 0, formattedClock: '' };
+  }
+  const elapsedHours = (nowMs - wakeUpTimestamp) / 3_600_000;
+  const visible = elapsedHours >= 0 && elapsedHours <= TOTAL_HOURS;
+  const clamped = Math.max(0, Math.min(TOTAL_HOURS, elapsedHours));
+  return {
+    visible,
+    elapsedHours,
+    pct: (clamped / TOTAL_HOURS) * 100,
+    formattedClock: formatLocalClock(nowMs),
+  };
+}
+
+export function cropBlockEdge<T extends { start: number; duration: number }>(
+  block: T,
+  edge: 'left' | 'right',
+  targetHour: number,
+  maxDuration: number = TOTAL_HOURS
+): T {
+  if (!Number.isFinite(targetHour)) return block;
+  const origStart = Math.max(0, Math.min(TOTAL_HOURS - 0.5, snapHalf(block.start)));
+  const origEnd = Math.max(
+    origStart + 0.5,
+    Math.min(TOTAL_HOURS, snapHalf(block.start + block.duration))
+  );
+  const effectiveMaxDur = Math.max(0.5, Math.min(TOTAL_HOURS, snapHalf(maxDuration)));
+  const snappedTarget = snapHalf(targetHour);
+
+  if (edge === 'left') {
+    const minStart = Math.max(0, snapHalf(origEnd - effectiveMaxDur));
+    const maxStart = Math.max(0, snapHalf(origEnd - 0.5));
+    const nextStart = Math.max(minStart, Math.min(maxStart, snappedTarget));
+    const nextDuration = Math.max(0.5, snapHalf(origEnd - nextStart));
+    return {
+      ...block,
+      start: nextStart,
+      duration: nextDuration,
+    };
+  }
+
+  const minEnd = Math.min(TOTAL_HOURS, snapHalf(origStart + 0.5));
+  const maxEnd = Math.min(TOTAL_HOURS, snapHalf(origStart + effectiveMaxDur));
+  const nextEnd = Math.max(minEnd, Math.min(maxEnd, snappedTarget));
+  const nextDuration = Math.max(0.5, snapHalf(nextEnd - origStart));
+  return {
+    ...block,
+    start: origStart,
+    duration: nextDuration,
+  };
+}
+
+export function toggleEnergyPeak(
+  peaks: readonly EnergyPeak[],
+  targetHour: number,
+  tier: EnergyTier = 'peak'
+): { peaks: EnergyPeak[]; action: 'added' | 'removed'; peak?: EnergyPeak } {
+  const clampedHour = Math.max(0, Math.min(TOTAL_HOURS, snapQuarter(targetHour)));
+  const existingIdx = peaks.findIndex((p) => Math.abs(p.hour - clampedHour) <= 0.4);
+  if (existingIdx !== -1) {
+    const removed = peaks[existingIdx];
+    return {
+      peaks: peaks.filter((_, idx) => idx !== existingIdx),
+      action: 'removed',
+      peak: removed,
+    };
+  }
+
+  const intensity = tier === 'peak' ? 1.0 : tier === 'steady' ? 0.72 : 0.48;
+  const nextPeak: EnergyPeak = {
+    id: `ep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    hour: clampedHour,
+    intensity,
+    tier,
+  };
+  return {
+    peaks: [...peaks, nextPeak].sort((a, b) => a.hour - b.hour),
+    action: 'added',
+    peak: nextPeak,
+  };
+}
+
+export function computeEnergyCurvePoints(
+  fixedBlocks: readonly RecoveryBlock[],
+  tasks: readonly SignalTask[],
+  energyPeaks: readonly EnergyPeak[],
+  steps: number = 260
+): Array<{ hour: number; x: number; y: number }> {
+  const pts: Array<{ hour: number; x: number; y: number }> = [];
+  for (let i = 0; i <= steps; i++) {
+    const hour = (i / steps) * TOTAL_HOURS;
+    const x = (i / steps) * 1800;
+    // Baseline sits in STEADY tier (y = 50)
+    let y = 50 + Math.sin(hour * 1.45) * 2.2 + Math.cos(hour * 3.8) * 1.0;
+
+    // Critical signal blocks elevate toward PEAK FOCUS (y ~ 22..28)
+    for (const task of tasks) {
+      const tEnd = task.start + task.duration;
+      if (hour >= task.start && hour <= tEnd) {
+        const lift = task.completed ? 26 : 22;
+        y -= lift;
+        break;
+      } else if (Math.abs(hour - task.start) < 0.28 || Math.abs(hour - tEnd) < 0.28) {
+        y -= 10;
+      }
+    }
+
+    // Curve blocks adjust tier: focus elevates to PEAK FOCUS, recovery blocks dip to RECOVERY (y = 82)
+    for (const block of fixedBlocks) {
+      const bEnd = block.start + block.duration;
+      if (hour >= block.start && hour <= bEnd) {
+        y = block.type === 'focus' ? 20 : 82;
+        break;
+      } else if (Math.abs(hour - block.start) < 0.24 || Math.abs(hour - bEnd) < 0.24) {
+        y = block.type === 'focus' ? 35 : 66;
+      }
+    }
+
+    // Logged energy peaks create sharp upward deflections clamped cleanly inside the graph bounds
+    for (const peak of energyPeaks) {
+      const dist = hour - peak.hour;
+      const deflection = Math.exp(-(dist * dist) / (2 * 0.16 * 0.16)) * (28 * peak.intensity);
+      y -= deflection;
+    }
+
+    pts.push({
+      hour,
+      x,
+      y: Math.max(14, Math.min(90, y)),
+    });
+  }
+  return pts;
+}
+
 export function canAddSignalTask(tasks: readonly SignalTask[]): boolean {
   return tasks.length < MAX_SIGNAL_TASKS;
 }
@@ -157,7 +350,7 @@ export function addSignalTask(
 export function adjustRecoveryBlock(
   blocks: readonly RecoveryBlock[],
   blockId: string,
-  patch: Partial<Pick<RecoveryBlock, 'label' | 'start' | 'duration'>>
+  patch: Partial<Pick<RecoveryBlock, 'label' | 'start' | 'duration' | 'type'>>
 ): RecoveryBlock[] {
   return blocks.map((block) => {
     if (block.id !== blockId) return block;
@@ -175,11 +368,14 @@ export function adjustRecoveryBlock(
         ? patch.label.trim().toUpperCase() || block.label
         : block.label;
 
+    const nextType = patch.type ?? block.type;
+
     return {
       ...block,
       label: nextLabel,
       start: clampedStart,
       duration: clampedDuration,
+      type: nextType,
     };
   });
 }
@@ -227,6 +423,7 @@ export function autoArrangeSignalTasks(
     .sort((a, b) => b.weight - a.weight);
 
   const occupied = fixedBlocks
+    .filter((b) => b.type !== 'focus')
     .map((b) => ({ start: b.start, end: b.start + b.duration }))
     .sort((a, b) => a.start - b.start);
 
@@ -287,11 +484,73 @@ function stepCriticallyDampedField(
   }
 }
 
+export function createDefaultNoiseBin(): NoiseBinItem[] {
+  return [];
+}
+
+export function addNoiseBinItem(bin: NoiseBinItem[], rawText: string): NoiseBinItem[] {
+  const clean = rawText.trim();
+  if (!clean) return bin;
+  const item: NoiseBinItem = {
+    id: `nb-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    text: clean.toUpperCase(),
+    createdAt: Date.now(),
+  };
+  return [item, ...bin];
+}
+
+export function removeNoiseBinItem(bin: NoiseBinItem[], itemId: string): NoiseBinItem[] {
+  return bin.filter((item) => item.id !== itemId);
+}
+
+export function computeSignalMetrics(tasks: SignalTask[], spikes: NoiseSpike[]) {
+  let totalSignalHours = 0;
+  let completedSignalHours = 0;
+  let completedCount = 0;
+
+  for (const t of tasks) {
+    totalSignalHours += t.duration;
+    if (t.completed) {
+      completedSignalHours += t.duration;
+      completedCount += 1;
+    }
+  }
+
+  const completionRatio = totalSignalHours > 0 ? completedSignalHours / totalSignalHours : 0;
+  const lockShare = tasks.length > 0 ? completedCount / MAX_SIGNAL_TASKS : 0;
+  const totalSpike = spikes.reduce((sum, s) => sum + s.intensity, 0);
+
+  const rawRatio =
+    tasks.length === 0
+      ? Math.max(0, 100 - Math.round(totalSpike * 25))
+      : Math.round((completionRatio * 0.7 + lockShare * 0.3) * 100 - totalSpike * 18);
+  const signalRatioPct = Math.max(0, Math.min(100, rawRatio));
+
+  const waveStatus: 'CALM' | 'ACTIVE' | 'TURBULENT' =
+    totalSpike >= 0.8 || (tasks.length > 0 && signalRatioPct < 35)
+      ? 'TURBULENT'
+      : completedCount === tasks.length && totalSpike === 0
+        ? 'CALM'
+        : 'ACTIVE';
+
+  return {
+    completedCount,
+    totalSignalHours,
+    completedSignalHours,
+    signalRatioPct,
+    totalSpike,
+    waveStatus,
+  };
+}
+
 function loadPersistedState(): SignalNoisePersistedState {
   const fallback: SignalNoisePersistedState = {
     tasks: createDefaultSignalTasks(),
     fixedBlocks: createDefaultRecoveryBlocks(),
     spikes: createDefaultSpikes(),
+    noiseBin: createDefaultNoiseBin(),
+    wakeUpTimestamp: null,
+    energyPeaks: [],
   };
 
   if (typeof window === 'undefined' || !window.localStorage) {
@@ -328,7 +587,7 @@ function loadPersistedState(): SignalNoisePersistedState {
             typeof b.label === 'string' &&
             typeof b.start === 'number' &&
             typeof b.duration === 'number' &&
-            (b.type === 'meal' || b.type === 'exercise')
+            (b.type === 'meal' || b.type === 'exercise' || b.type === 'break' || b.type === 'focus')
         )
       : fallback.fixedBlocks;
 
@@ -339,7 +598,33 @@ function loadPersistedState(): SignalNoisePersistedState {
         )
       : fallback.spikes;
 
-    return { tasks, fixedBlocks, spikes };
+    const noiseBin = Array.isArray(parsed.noiseBin)
+      ? parsed.noiseBin.filter(
+          (item): item is NoiseBinItem =>
+            Boolean(item) &&
+            typeof item.id === 'string' &&
+            typeof item.text === 'string' &&
+            typeof item.createdAt === 'number'
+        )
+      : [];
+
+    const wakeUpTimestamp =
+      typeof parsed.wakeUpTimestamp === 'number' && Number.isFinite(parsed.wakeUpTimestamp)
+        ? parsed.wakeUpTimestamp
+        : null;
+
+    const energyPeaks = Array.isArray(parsed.energyPeaks)
+      ? parsed.energyPeaks.filter(
+          (p): p is EnergyPeak =>
+            Boolean(p) &&
+            typeof p.id === 'string' &&
+            typeof p.hour === 'number' &&
+            typeof p.intensity === 'number' &&
+            (p.tier === 'peak' || p.tier === 'steady' || p.tier === 'recovery')
+        )
+      : [];
+
+    return { tasks, fixedBlocks, spikes, noiseBin, wakeUpTimestamp, energyPeaks };
   } catch {
     return fallback;
   }
@@ -351,6 +636,10 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
   onSyncTop3,
 }) => {
   const isPaper = theme === 'paper';
+  const mutedInk = isPaper ? '#52514E' : '#A1A1AA';
+  const accentBg = '#10B981';
+  const accentFg = '#052E16';
+  const accentBorder = '#059669';
 
   const [initial] = useState<SignalNoisePersistedState>(() => loadPersistedState());
   const [tasks, setTasks] = useState<SignalTask[]>(() =>
@@ -358,7 +647,15 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
   );
   const [fixedBlocks, setFixedBlocks] = useState<RecoveryBlock[]>(initial.fixedBlocks);
   const [spikes, setSpikes] = useState<NoiseSpike[]>(initial.spikes);
+  const [noiseBin, setNoiseBin] = useState<NoiseBinItem[]>(initial.noiseBin ?? []);
+  const [wakeUpTimestamp, setWakeUpTimestamp] = useState<number | null>(
+    initial.wakeUpTimestamp ?? null
+  );
+  const [energyPeaks, setEnergyPeaks] = useState<EnergyPeak[]>(initial.energyPeaks ?? []);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [noiseBinInput, setNoiseBinInput] = useState('');
   const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
+  const [cropBlockId, setCropBlockId] = useState<string | null>(null);
 
   // Inject node form state
   const [taskNameInput, setTaskNameInput] = useState('');
@@ -374,19 +671,41 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
     tipX: number;
     tipY: number;
     hour: string;
-    ampDb: string;
-    tors: string;
-    entropy: string;
+    localSignalPct: number;
+    localState: string;
   } | null>(null);
 
   const trajectoryContainerRef = useRef<HTMLDivElement | null>(null);
+  const curveContainerRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef<{
     taskId: string;
     startX: number;
     origStart: number;
     moved: boolean;
   } | null>(null);
-  const [dragQueueId, setDragQueueId] = useState<string | null>(null);
+  const curveDragRef = useRef<{
+    blockId: string;
+    startX: number;
+    origStart: number;
+    moved: boolean;
+  } | null>(null);
+  const cropDragRef = useRef<{
+    track: 'curve' | 'task';
+    blockId: string;
+    edge: 'left' | 'right';
+  } | null>(null);
+  const tapTrackerRef = useRef<{
+    id: string;
+    count: number;
+    lastTime: number;
+  }>({ id: '', count: 0, lastTime: 0 });
+  const latestTasksRef = useRef(tasks);
+  latestTasksRef.current = tasks;
+  const latestFixedBlocksRef = useRef(fixedBlocks);
+  latestFixedBlocksRef.current = fixedBlocks;
+  const commitTasksRef = useRef<(updater: (prev: SignalTask[]) => SignalTask[]) => void>(() => {});
+
+  const [draggingId, setDraggingId] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -421,6 +740,10 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
     mouseXNorm: -1,
     mouseYNorm: -1,
     smoothMouseInfluence: 0,
+    targetCalm: 1,
+    currCalm: 1,
+    targetTurbulence: 0,
+    currTurbulence: 0,
     globalTime: 0,
     canvasWidth: 800,
     canvasHeight: 340,
@@ -450,23 +773,205 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
   // Persist to localStorage
   useEffect(() => {
     try {
-      const payload: SignalNoisePersistedState = { tasks, fixedBlocks, spikes };
+      const payload: SignalNoisePersistedState = {
+        tasks,
+        fixedBlocks,
+        spikes,
+        noiseBin,
+        wakeUpTimestamp,
+        energyPeaks,
+      };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore quota/storage errors
     }
-  }, [tasks, fixedBlocks, spikes]);
+  }, [tasks, fixedBlocks, spikes, noiseBin, wakeUpTimestamp, energyPeaks]);
 
-  // Recompute Gaussian target fields whenever tasks, fixedBlocks, or spikes change
+  // 30s live clock interval when Wake Up Sync is active
+  useEffect(() => {
+    if (!wakeUpTimestamp) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [wakeUpTimestamp]);
+
+  // Global window pointer listeners so dragging Signal/Curve blocks and Crop handles never drops capture
+  useEffect(() => {
+    const handleWindowPointerMove = (e: PointerEvent) => {
+      const taskDrag = dragStateRef.current;
+      if (taskDrag) {
+        const rect = trajectoryContainerRef.current?.getBoundingClientRect();
+        if (rect && rect.width > 0) {
+          const dx = e.clientX - taskDrag.startX;
+          if (Math.abs(dx) > 4) taskDrag.moved = true;
+          if (taskDrag.moved) {
+            const targetTask = latestTasksRef.current.find((t) => t.id === taskDrag.taskId);
+            if (targetTask) {
+              const deltaHours = (dx / rect.width) * TOTAL_HOURS;
+              const maxStart = Math.max(0, TOTAL_HOURS - targetTask.duration);
+              const snapped = Math.max(0, Math.min(maxStart, snapHalf(taskDrag.origStart + deltaHours)));
+              setTasks((prev) =>
+                prev.map((item) => (item.id === taskDrag.taskId ? { ...item, start: snapped } : item))
+              );
+            }
+          }
+        }
+      }
+
+      const curveDrag = curveDragRef.current;
+      if (curveDrag) {
+        const rect = curveContainerRef.current?.getBoundingClientRect();
+        if (rect && rect.width > 0) {
+          const dx = e.clientX - curveDrag.startX;
+          if (Math.abs(dx) > 4) curveDrag.moved = true;
+          if (curveDrag.moved) {
+            const targetBlock = latestFixedBlocksRef.current.find((b) => b.id === curveDrag.blockId);
+            if (targetBlock) {
+              const deltaHours = (dx / rect.width) * TOTAL_HOURS;
+              const maxStart = Math.max(0, TOTAL_HOURS - targetBlock.duration);
+              const snapped = Math.max(0, Math.min(maxStart, snapHalf(curveDrag.origStart + deltaHours)));
+              setFixedBlocks((prev) =>
+                prev.map((item) => (item.id === curveDrag.blockId ? { ...item, start: snapped } : item))
+              );
+            }
+          }
+        }
+      }
+
+      const cropDrag = cropDragRef.current;
+      if (cropDrag) {
+        const rect =
+          cropDrag.track === 'task'
+            ? trajectoryContainerRef.current?.getBoundingClientRect()
+            : curveContainerRef.current?.getBoundingClientRect();
+        if (rect && rect.width > 0) {
+          const targetHour = ((e.clientX - rect.left) / rect.width) * TOTAL_HOURS;
+          if (cropDrag.track === 'task') {
+            setTasks((prev) =>
+              prev.map((item) =>
+                item.id === cropDrag.blockId ? cropBlockEdge(item, cropDrag.edge, targetHour) : item
+              )
+            );
+          } else {
+            setFixedBlocks((prev) =>
+              prev.map((item) =>
+                item.id === cropDrag.blockId ? cropBlockEdge(item, cropDrag.edge, targetHour) : item
+              )
+            );
+          }
+        }
+      }
+    };
+
+    const handleWindowPointerEnd = (e: PointerEvent) => {
+      const taskDrag = dragStateRef.current;
+      if (taskDrag) {
+        dragStateRef.current = null;
+        setDraggingId(null);
+        if (taskDrag.moved) {
+          const movedTask = latestTasksRef.current.find((t) => t.id === taskDrag.taskId);
+          commitTasksRef.current((prev) => prev);
+          if (movedTask) {
+            showToast(`MOVED ${movedTask.name} TO ${movedTask.start}h`);
+          }
+        } else {
+          if (!registerBlockTap(taskDrag.taskId, e.detail || 0)) {
+            if (cropBlockId && cropBlockId !== taskDrag.taskId) {
+              setCropBlockId(null);
+            }
+            handleToggleTask(taskDrag.taskId);
+          }
+        }
+      }
+
+      const curveDrag = curveDragRef.current;
+      if (curveDrag) {
+        curveDragRef.current = null;
+        setDraggingId(null);
+        if (curveDrag.moved) {
+          const movedBlock = latestFixedBlocksRef.current.find((b) => b.id === curveDrag.blockId);
+          if (movedBlock) {
+            showToast(`MOVED ${movedBlock.label} TO ${movedBlock.start}h`);
+          }
+        } else {
+          if (!registerBlockTap(curveDrag.blockId, e.detail || 0)) {
+            if (cropBlockId && cropBlockId !== curveDrag.blockId) {
+              setCropBlockId(null);
+            }
+            setEditingBlockId((prev) => (prev === curveDrag.blockId ? null : curveDrag.blockId));
+          }
+        }
+      }
+
+      const cropDrag = cropDragRef.current;
+      if (cropDrag) {
+        cropDragRef.current = null;
+        setDraggingId(null);
+        if (cropDrag.track === 'task') {
+          commitTasksRef.current((prev) => prev);
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', handleWindowPointerMove);
+    window.addEventListener('pointerup', handleWindowPointerEnd);
+    window.addEventListener('pointercancel', handleWindowPointerEnd);
+    return () => {
+      window.removeEventListener('pointermove', handleWindowPointerMove);
+      window.removeEventListener('pointerup', handleWindowPointerEnd);
+      window.removeEventListener('pointercancel', handleWindowPointerEnd);
+    };
+  }, [cropBlockId]);
+
+  // Exit Crop Mode cleanly when clicking/tapping outside the cropped block or pressing Escape
+  useEffect(() => {
+    if (!cropBlockId) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest(`[data-crop-block-id="${cropBlockId}"]`)) {
+        return;
+      }
+      setCropBlockId(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCropBlockId(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsidePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [cropBlockId]);
+
+  // Recompute Gaussian target fields whenever tasks, fixedBlocks, spikes, or energyPeaks change
   useEffect(() => {
     const f = fieldsRef.current;
+    const metrics = computeSignalMetrics(tasks, spikes);
+    const allLockedCalm =
+      tasks.length >= MAX_SIGNAL_TASKS &&
+      metrics.completedCount === tasks.length &&
+      spikes.length === 0;
+    const lockFraction = tasks.length > 0 ? metrics.completedCount / tasks.length : 1;
+
+    f.targetCalm = allLockedCalm
+      ? 1.0
+      : Math.max(0.0, lockFraction * 0.75 - Math.min(0.75, metrics.totalSpike * 0.45));
+    f.targetTurbulence = Math.max(
+      0.0,
+      Math.min(1.0, metrics.totalSpike * 0.55 + (1 - metrics.signalRatioPct / 100) * 0.5)
+    );
 
     for (let c = 0; c < MESH_COLS; c++) {
       const hour = (c / (MESH_COLS - 1)) * TOTAL_HOURS;
 
-      let noise = 0.42 + 0.1 * Math.sin(hour * 0.55);
+      let noise = (allLockedCalm ? 0.16 : 0.36) + 0.08 * Math.sin(hour * 0.55);
       let lock = 0.0;
-      let pinch = 0.3;
+      let pinch = allLockedCalm ? 0.58 : 0.3;
       let heat = 0.0;
 
       for (const b of fixedBlocks) {
@@ -474,8 +979,14 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
         const sigma = b.duration * 0.55 + 0.35;
         const dist = hour - center;
         const g = Math.exp(-(dist * dist) / (2 * sigma * sigma));
-        noise *= 1 - 0.38 * g;
-        pinch += 0.36 * g;
+        if (b.type === 'focus') {
+          lock += 0.45 * g;
+          noise *= 1 - 0.25 * g;
+          pinch += 0.2 * g;
+        } else {
+          noise *= 1 - 0.38 * g;
+          pinch += 0.36 * g;
+        }
       }
 
       for (const task of tasks) {
@@ -502,6 +1013,14 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
         heat += 0.9 * g;
       }
 
+      for (const peak of energyPeaks) {
+        const sigma = 0.55;
+        const dist = hour - peak.hour;
+        const g = Math.exp(-(dist * dist) / (2 * sigma * sigma)) * peak.intensity;
+        noise += 0.34 * g;
+        pinch -= 0.14 * g;
+      }
+
       f.targetLocalNoise[c] = Math.max(0.15, Math.min(1.05, noise));
       f.targetLocalLock[c] = Math.max(0.0, Math.min(1.0, lock));
       f.targetLocalPinch[c] = Math.max(0.1, Math.min(0.75, pinch));
@@ -512,7 +1031,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
     gaussianSpatialPass(f.targetLocalLock, f.smoothScratch, 3);
     gaussianSpatialPass(f.targetLocalPinch, f.smoothScratch, 3);
     gaussianSpatialPass(f.targetHeat, f.smoothScratch, 4);
-  }, [tasks, fixedBlocks, spikes]);
+  }, [tasks, fixedBlocks, spikes, energyPeaks]);
 
   // Build / rebuild static offscreen grid cache
   const buildStaticGridCache = () => {
@@ -611,9 +1130,14 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
         ctx.drawImage(f.gridCacheCanvas, 0, 0, width, height);
       }
 
+      f.currCalm += (f.targetCalm - f.currCalm) * Math.min(1, dt * 3.2);
+      f.currTurbulence += (f.targetTurbulence - f.currTurbulence) * Math.min(1, dt * 3.8);
+
       const centerY = height * 0.5;
       const maxHalfHeight = height * 0.42;
       const focalLength = 4.6;
+      const calmDamping = 1.0 - 0.58 * f.currCalm;
+      const turbLift = 1.0 + 0.62 * f.currTurbulence;
 
       for (let c = 0; c < MESH_COLS; c++) {
         const u = c / (MESH_COLS - 1);
@@ -625,12 +1149,12 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
           swell += Math.exp(-(d * d) / 3.2) * f.kineticPulses[p].amplitude;
         }
 
-        const noise = Math.max(0.12, f.currLocalNoise[c] + swell);
+        const noise = Math.max(0.1, (f.currLocalNoise[c] + swell) * calmDamping * turbLift);
         const lock = f.currLocalLock[c];
-        const pinch = f.currLocalPinch[c];
+        const pinch = Math.min(0.88, f.currLocalPinch[c] + 0.24 * f.currCalm);
 
-        const amp = noise * (1.0 - 0.36 * lock) + 0.16 * lock;
-        const tor = (0.34 + noise * 0.78) * (1.0 - 0.48 * lock);
+        const amp = noise * (1.0 - 0.38 * lock) + 0.11 * lock + 0.14 * f.currTurbulence;
+        const tor = (0.28 + noise * 0.84) * (1.0 - 0.52 * lock) * (1.0 + 0.45 * f.currTurbulence);
 
         let probeBoost = 0;
         if (f.smoothMouseInfluence > 0.005) {
@@ -639,21 +1163,23 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
         }
 
         const primaryTwist =
-          u * (4.4 + tor * 3.8) -
-          f.globalTime * 0.34 +
+          u * (3.2 + tor * 3.8) -
+          f.globalTime * (0.24 + 0.2 * f.currTurbulence) +
           Math.sin(u * 4.8 + f.globalTime * 0.22) * (0.68 * tor) +
           probeBoost * 0.22;
 
         const waistEnvelope =
-          1.0 -
-          pinch * 0.46 * Math.pow(Math.sin(u * Math.PI * 3.0 + 0.5), 2) +
-          0.22 * Math.sin(u * Math.PI * 2.0 - f.globalTime * 0.24);
+          (1.0 -
+            pinch * 0.46 * Math.pow(Math.sin(u * Math.PI * 3.0 + 0.5), 2) +
+            0.22 * Math.sin(u * Math.PI * 2.0 - f.globalTime * 0.24)) *
+          (1.0 - 0.28 * f.currCalm + 0.26 * f.currTurbulence);
 
         const spineY =
-          Math.sin(u * 6.8 - f.globalTime * 0.42) * (0.18 + amp * 0.24) +
-          Math.cos(u * 12.5 + f.globalTime * 0.28) * (0.07 * amp);
+          Math.sin(u * 6.8 - f.globalTime * 0.42) * ((0.16 + amp * 0.26) * calmDamping * turbLift) +
+          Math.cos(u * 12.5 + f.globalTime * 0.28) * (0.08 * amp * turbLift);
 
-        const spineZ = Math.cos(u * 6.2 - f.globalTime * 0.36) * (0.28 + amp * 0.28);
+        const spineZ =
+          Math.cos(u * 6.2 - f.globalTime * 0.36) * ((0.22 + amp * 0.28) * calmDamping);
 
         const cosT = Math.cos(primaryTwist);
         const sinT = Math.sin(primaryTwist);
@@ -661,14 +1187,19 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
 
         for (let r = 0; r < MESH_ROWS; r++) {
           const v = (r / (MESH_ROWS - 1)) * 2.0 - 1.0;
-          const ribbonHalfWidth = (0.56 + amp * 0.36) * waistEnvelope;
+          const ribbonHalfWidth = (0.48 + amp * 0.38) * waistEnvelope;
           const w = v * ribbonHalfWidth;
 
           const clothBillow =
-            Math.sin(v * Math.PI * 1.3 + u * 8.2 - f.globalTime * 0.55) * (0.2 * amp + 0.07) +
-            Math.cos(v * Math.PI * 2.0 - u * 11.5 + f.globalTime * 0.38) * (0.08 * tor);
+            Math.sin(v * Math.PI * 1.3 + u * 8.2 - f.globalTime * 0.55) *
+              ((0.18 * amp + 0.05) * calmDamping * turbLift) +
+            Math.cos(v * Math.PI * 2.0 - u * 11.5 + f.globalTime * 0.38) *
+              (0.08 * tor * calmDamping);
 
-          const edgeCurl = Math.pow(Math.abs(v), 2.5) * 0.22 * Math.sin(primaryTwist * 1.4 + v);
+          const edgeCurl =
+            Math.pow(Math.abs(v), 2.5) *
+            (0.22 * calmDamping) *
+            Math.sin(primaryTwist * 1.4 + v);
 
           const localY = w;
           const localZ = clothBillow + edgeCurl;
@@ -694,11 +1225,11 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
       }
 
       const paper = isPaperRef.current;
-      // Paper: #141414 (20,20,20) -> #9E2A2B (158,42,43)
-      // Obsidian: #FAFAFA (245,245,245) -> #F43F5E (244,63,94)
-      const baseR = paper ? 20 : 244;
-      const baseG = paper ? 20 : 244;
-      const baseB = paper ? 20 : 246;
+      // Paper: #141414 -> #9E2A2B on actual noise spikes
+      // Obsidian: #FAFAFA -> #F43F5E on actual noise spikes
+      const baseR = paper ? 20 : 250;
+      const baseG = paper ? 20 : 250;
+      const baseB = paper ? 20 : 250;
       const spikeR = paper ? 158 : 244;
       const spikeG = paper ? 42 : 63;
       const spikeB = paper ? 43 : 94;
@@ -764,72 +1295,28 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
 
   // Telemetry KPI derivations
   const telemetry = useMemo(() => {
-    let totalSignalHours = 0;
-    let completedSignalHours = 0;
-    let unresolvedWeight = 0;
-    let completedCount = 0;
-
-    for (const t of tasks) {
-      totalSignalHours += t.duration;
-      if (t.completed) {
-        completedSignalHours += t.duration;
-        completedCount += 1;
-      } else {
-        unresolvedWeight += t.duration * t.weight;
-      }
-    }
-
-    const lockPct = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 100;
-    const completionRatio = totalSignalHours > 0 ? completedSignalHours / totalSignalHours : 1;
-    const totalSpike = spikes.reduce((s, n) => s + n.intensity, 0);
-
-    const snrNum = 7.4 + completionRatio * 15.6 - totalSpike * 4.2 - unresolvedWeight * 0.24;
-    const snrDb = snrNum.toFixed(1);
-    const entropyNum = Math.max(0.08, Math.min(0.95, 0.54 - completionRatio * 0.4 + totalSpike * 0.16));
-    const entropy = entropyNum.toFixed(2);
-    const meanTorsion = (0.2 + (1 - completionRatio) * 0.46 + totalSpike * 0.18).toFixed(2);
-
-    const stateLabel: 'LAMINAR' | 'DRIFT' | 'TURBULENT' =
-      entropyNum < 0.26 ? 'LAMINAR' : entropyNum < 0.55 ? 'DRIFT' : 'TURBULENT';
-
+    const metrics = computeSignalMetrics(tasks, spikes);
     return {
-      completedCount,
-      lockPct,
-      snrDb: `${snrNum > 0 ? '+' : ''}${snrDb}`,
-      entropy,
-      meanTorsion,
-      stateLabel,
+      completedCount: metrics.completedCount,
+      signalRatioPct: metrics.signalRatioPct,
+      waveStatus: metrics.waveStatus,
+      totalSignalHours: +metrics.totalSignalHours.toFixed(1),
     };
   }, [tasks, spikes]);
 
-  // SVG Signal Trace paths
+  // SVG Signal Trace paths (3-tier Energy & Focus Curve + peak deflections)
   const tracePaths = useMemo(() => {
-    const points: string[] = [];
-    const steps = 260;
-
-    for (let i = 0; i <= steps; i++) {
-      const hour = (i / steps) * TOTAL_HOURS;
-      const x = (i / steps) * 1800;
-      let y = 26 + Math.sin(hour * 1.6) * 2.2 + Math.cos(hour * 4.2) * 1.0;
-
-      for (const block of fixedBlocks) {
-        if (hour >= block.start && hour <= block.start + block.duration) {
-          y = 86;
-          break;
-        } else if (
-          Math.abs(hour - block.start) < 0.24 ||
-          Math.abs(hour - (block.start + block.duration)) < 0.24
-        ) {
-          y = 54;
-        }
-      }
-      points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-    }
-
+    const pts = computeEnergyCurvePoints(fixedBlocks, tasks, energyPeaks, 260);
+    const points = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`);
     const lineD = `M ${points.join(' L ')}`;
     const areaD = `${lineD} L 1800,100 L 0,100 Z`;
     return { lineD, areaD };
-  }, [fixedBlocks]);
+  }, [fixedBlocks, tasks, energyPeaks]);
+
+  const nowMarker = useMemo(
+    () => computeNowMarkerPosition(wakeUpTimestamp, nowMs),
+    [wakeUpTimestamp, nowMs]
+  );
 
   // Lane packing for FIG 2.0 TASK TRAJECTORY
   const taskLanes = useMemo(() => {
@@ -845,14 +1332,14 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
         lane = l + 1;
       }
       laneEnds[lane] = endHour;
-      const topPx = 2 + lane * 46;
+      const topPx = 4 + lane * 60;
       return { task, endHour, lane, topPx };
     });
   }, [tasks]);
 
   const trajectoryHeightPx = useMemo(() => {
     const lanes = taskLanes.reduce((max, item) => Math.max(max, item.lane + 1), 2);
-    return lanes * 46 + 4;
+    return lanes * 60 + 8;
   }, [taskLanes]);
 
   const top3Key = useMemo(
@@ -882,6 +1369,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
       return next;
     });
   };
+  commitTasksRef.current = commitTasksWithTop3Sync;
 
   // Actions
   const handleToggleTask = (taskId: string) => {
@@ -922,16 +1410,120 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
   const handlePurgeNoise = () => {
     setSpikes([]);
     triggerGentleWaveSwell(9.0, -0.22);
-    showToast('NOISE PURGED');
+    showToast('DISTRACTIONS CLEARED');
+  };
+
+  const handleWakeUpSync = () => {
+    const now = Date.now();
+    setWakeUpTimestamp(now);
+    setNowMs(now);
+    triggerGentleWaveSwell(0.5, 0.24);
+    showToast(`DAY STARTED AT ${formatLocalClock(now)}`);
+  };
+
+  const handleClearWakeUp = () => {
+    setWakeUpTimestamp(null);
+    showToast('WAKE SYNC CLEARED');
   };
 
   const handleReset = () => {
     setTasks(createDefaultSignalTasks());
     setFixedBlocks(createDefaultRecoveryBlocks());
     setSpikes(createDefaultSpikes());
+    setNoiseBin(createDefaultNoiseBin());
+    setEnergyPeaks([]);
+    setWakeUpTimestamp(null);
     setEditingBlockId(null);
+    setCropBlockId(null);
     fieldsRef.current.kineticPulses = [];
-    showToast('PROTOCOL RESET');
+    showToast('DAY RESET');
+  };
+
+  const registerBlockTap = (blockId: string, eventDetail: number): boolean => {
+    const now = Date.now();
+    const tracker = tapTrackerRef.current;
+    if (tracker.id === blockId && now - tracker.lastTime <= 480) {
+      tracker.count += 1;
+    } else {
+      tracker.id = blockId;
+      tracker.count = 1;
+    }
+    tracker.lastTime = now;
+
+    if (eventDetail === 3 || tracker.count >= 3) {
+      tracker.count = 0;
+      setCropBlockId(blockId);
+      setEditingBlockId(null);
+      showToast('CROP MODE — DRAG EDGES');
+      return true;
+    }
+    return false;
+  };
+
+  const handleCurveTrackClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (cropBlockId) {
+      setCropBlockId(null);
+      return;
+    }
+    const container = curveContainerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const relX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    const relY = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+    const targetHour = (relX / rect.width) * TOTAL_HOURS;
+    const yRatio = relY / rect.height;
+    const tier: EnergyTier = yRatio < 0.35 ? 'peak' : yRatio < 0.68 ? 'steady' : 'recovery';
+
+    const result = toggleEnergyPeak(energyPeaks, targetHour, tier);
+    setEnergyPeaks(result.peaks);
+    const hourVal = result.peak?.hour ?? snapQuarter(targetHour);
+    triggerGentleWaveSwell(hourVal, result.action === 'added' ? 0.26 : -0.18);
+    showToast(
+      result.action === 'added'
+        ? `PEAK LOGGED AT ${hourVal}h`
+        : `PEAK REMOVED AT ${hourVal}h`
+    );
+  };
+
+  const handleAddNoiseBin = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = noiseBinInput.trim();
+    if (!clean) return;
+    setNoiseBin((prev) => addNoiseBinItem(prev, clean));
+    setNoiseBinInput('');
+    showToast('PARKED IN NOISE BIN');
+  };
+
+  const handleRemoveNoiseBin = (itemId: string) => {
+    setNoiseBin((prev) => removeNoiseBinItem(prev, itemId));
+  };
+
+  const handlePromoteNoiseBin = (item: NoiseBinItem) => {
+    if (isMaxTasksReached) {
+      showToast('MAX 3 CRITICAL TASKS LOCKED');
+      return;
+    }
+    const result = addSignalTask(tasks, {
+      rawName: item.text,
+      start: parseFloat(taskStartInput) || 0.5,
+      duration: parseFloat(taskDurationInput) || 2.0,
+      weight: parseFloat(taskWeightInput) || 1.5,
+    });
+    if (!result.added) {
+      if (result.reason) showToast(result.reason);
+      return;
+    }
+    commitTasksWithTop3Sync(() => result.tasks);
+    setNoiseBin((prev) => removeNoiseBinItem(prev, item.id));
+    triggerGentleWaveSwell(result.added.start + result.added.duration * 0.5, 0.2);
+    showToast(`PROMOTED TO TIMELINE (${result.added.start}h–${result.added.start + result.added.duration}h)`);
+  };
+
+  const handleClearNoiseBin = () => {
+    setNoiseBin([]);
+    showToast('NOISE BIN EMPTIED');
   };
 
   const handleAddTask = (e: React.FormEvent) => {
@@ -953,7 +1545,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
     commitTasksWithTop3Sync(() => result.tasks);
     setTaskNameInput('');
     triggerGentleWaveSwell(result.added.start + result.added.duration * 0.5, 0.24);
-    showToast(`DEPLOYED ${result.added.code} (${result.added.start}h–${result.added.start + result.added.duration}h)`);
+    showToast(`LOCKED INTO DAY (${result.added.start}h–${result.added.start + result.added.duration}h)`);
   };
 
   const handleAddRecoveryBlock = () => {
@@ -978,7 +1570,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
 
   const handleUpdateBlock = (
     blockId: string,
-    patch: Partial<Pick<RecoveryBlock, 'label' | 'start' | 'duration'>>
+    patch: Partial<Pick<RecoveryBlock, 'label' | 'start' | 'duration' | 'type'>>
   ) => {
     setFixedBlocks((prev) => adjustRecoveryBlock(prev, blockId, patch));
   };
@@ -996,19 +1588,18 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
     f.mouseXNorm = xNorm;
     f.mouseYNorm = yNorm;
 
-    const hour = (xNorm * TOTAL_HOURS).toFixed(2);
+    const hour = (xNorm * TOTAL_HOURS).toFixed(1);
     const colIdx = Math.min(MESH_COLS - 1, Math.max(0, Math.floor(xNorm * MESH_COLS)));
-    const ampDb = (f.currLocalNoise[colIdx] * 22.0).toFixed(1);
-    const tors = ((0.22 + f.currLocalNoise[colIdx] * 0.72) * (1 - f.currLocalLock[colIdx] * 0.45)).toFixed(2);
-    const entropy = Math.max(
-      0.06,
-      Math.min(0.95, f.currLocalNoise[colIdx] * 0.82 - f.currLocalLock[colIdx] * 0.35)
-    ).toFixed(2);
+    const localHeat = f.currHeat[colIdx];
+    const localFocus = Math.max(0, Math.min(1, f.currLocalLock[colIdx] * 0.7 + (1 - f.currLocalNoise[colIdx]) * 0.4 - localHeat * 0.5));
+    const localSignalPct = Math.round(localFocus * 100);
+    const localState =
+      localHeat > 0.38 ? 'DISTRACTION SPIKE' : f.currLocalLock[colIdx] > 0.45 ? 'LOCKED SIGNAL' : 'OPEN WINDOW';
 
-    const tipX = relX + 14 > rect.width - 165 ? relX - 170 : relX + 14;
+    const tipX = relX + 14 > rect.width - 170 ? relX - 175 : relX + 14;
     const tipY = relY + 14 > rect.height - 62 ? relY - 58 : relY + 14;
 
-    setHoverProbe({ relX, relY, tipX, tipY, hour, ampDb, tors, entropy });
+    setHoverProbe({ relX, relY, tipX, tipY, hour, localSignalPct, localState });
   };
 
   const handleCanvasMouseLeave = () => {
@@ -1094,20 +1685,11 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 <span className="font-bold tracking-tight text-sm sm:text-base uppercase truncate">
                   SIGNAL VS NOISE
                 </span>
-                <span
-                  className="font-mono text-[9px] px-1.5 py-0.5 font-medium shrink-0"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'var(--accent-fg)',
-                  }}
-                >
-                  {isPaper ? 'PAPER' : 'OBSIDIAN'}
-                </span>
               </div>
             </div>
           </div>
 
-          {/* Right KPI Strip (4 boxes, NO AGENTS box) & Quick Actions */}
+          {/* Right KPI Strip & Quick Actions */}
           <div
             className="flex flex-col sm:flex-row divide-y sm:divide-y-0 sm:divide-x"
             style={{ borderColor: 'var(--border-elevated)' }}
@@ -1119,23 +1701,28 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
               <div className="px-3 py-2 flex flex-col justify-center">
                 <span
                   className="font-mono text-[9px] tracking-widest uppercase"
-                  style={{ color: 'var(--ink-muted)' }}
+                  style={{ color: mutedInk }}
                 >
-                  NODES
+                  CRITICAL TASKS
                 </span>
                 <span className="font-mono text-sm sm:text-base font-bold leading-tight tabular-nums">
-                  {String(tasks.length).padStart(2, '0')}
+                  {tasks.length} / {MAX_SIGNAL_TASKS}
                 </span>
               </div>
 
               <div className="px-3 py-2 flex flex-col justify-center">
                 <span
                   className="font-mono text-[9px] tracking-widest uppercase"
-                  style={{ color: 'var(--ink-muted)' }}
+                  style={{ color: mutedInk }}
                 >
-                  LOCKED
+                  LOCKED TASKS
                 </span>
-                <span className="font-mono text-sm sm:text-base font-bold leading-tight tabular-nums">
+                <span
+                  className="font-mono text-sm sm:text-base font-bold leading-tight tabular-nums"
+                  style={{
+                    color: telemetry.completedCount > 0 ? accentBg : 'var(--ink-primary)',
+                  }}
+                >
                   {telemetry.completedCount} / {MAX_SIGNAL_TASKS}
                 </span>
               </div>
@@ -1143,21 +1730,13 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
               <div className="px-3 py-2 flex flex-col justify-center">
                 <span
                   className="font-mono text-[9px] tracking-widest uppercase"
-                  style={{ color: 'var(--ink-muted)' }}
+                  style={{ color: mutedInk }}
                 >
-                  SNR
+                  SIGNAL RATIO
                 </span>
-                <div className="flex items-baseline gap-1">
-                  <span className="font-mono text-sm sm:text-base font-bold leading-tight tabular-nums">
-                    {telemetry.snrDb}
-                  </span>
-                  <span
-                    className="font-mono text-[9px]"
-                    style={{ color: 'var(--ink-muted)' }}
-                  >
-                    dB
-                  </span>
-                </div>
+                <span className="font-mono text-sm sm:text-base font-bold leading-tight tabular-nums">
+                  {telemetry.signalRatioPct}%
+                </span>
               </div>
 
               <div
@@ -1166,28 +1745,25 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
               >
                 <span
                   className="font-mono text-[9px] tracking-widest uppercase"
-                  style={{ color: 'var(--ink-muted)' }}
+                  style={{ color: mutedInk }}
                 >
-                  ENTROPY
+                  WAVE STATE
                 </span>
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="font-mono text-sm sm:text-base font-bold leading-tight tabular-nums">
-                    {telemetry.entropy}
-                  </span>
+                <div className="flex items-center gap-1.5 mt-0.5">
                   <span
-                    className="font-mono text-[8px] px-1 py-0.5 border font-semibold"
+                    className="font-mono text-[10px] px-1.5 py-0.5 border font-bold tracking-wider"
                     style={
-                      telemetry.stateLabel === 'TURBULENT'
+                      telemetry.waveStatus === 'TURBULENT'
                         ? {
-                            backgroundColor: 'var(--status-err)',
-                            borderColor: 'var(--status-err)',
+                            backgroundColor: '#F43F5E',
+                            borderColor: '#E11D48',
                             color: '#FFFFFF',
                           }
-                        : telemetry.stateLabel === 'LAMINAR'
+                        : telemetry.waveStatus === 'CALM'
                           ? {
-                              backgroundColor: 'var(--accent)',
-                              borderColor: 'var(--accent)',
-                              color: 'var(--accent-fg)',
+                              backgroundColor: isPaper ? '#18181B' : '#FAFAFA',
+                              borderColor: isPaper ? '#18181B' : '#FAFAFA',
+                              color: isPaper ? '#FAFAFA' : '#09090B',
                             }
                           : {
                               backgroundColor: 'var(--bg-surface)',
@@ -1196,17 +1772,58 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                             }
                     }
                   >
-                    {telemetry.stateLabel}
+                    {telemetry.waveStatus}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Header Quick Action Buttons (wraps cleanly on narrow viewports) */}
+            {/* Header Quick Action Buttons */}
             <div
               className="px-3 py-2 flex flex-wrap items-center justify-end gap-1.5"
               style={{ backgroundColor: 'var(--bg-elevated)' }}
             >
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  data-testid="wake-up-sync-btn"
+                  onClick={handleWakeUpSync}
+                  title="Sync local clock as 00h (Start Day)"
+                  className="px-2.5 py-1.5 border font-mono text-[9px] font-bold tracking-wider uppercase transition-colors cursor-pointer"
+                  style={
+                    wakeUpTimestamp
+                      ? {
+                          backgroundColor: accentBg,
+                          color: accentFg,
+                          borderColor: accentBorder,
+                        }
+                      : {
+                          backgroundColor: isPaper ? '#18181B' : '#FAFAFA',
+                          color: isPaper ? '#FAFAFA' : '#09090B',
+                          borderColor: 'var(--border-elevated)',
+                        }
+                  }
+                >
+                  {wakeUpTimestamp ? `WOKE ${formatLocalClock(wakeUpTimestamp)}` : 'WAKE UP'}
+                </button>
+                {wakeUpTimestamp && (
+                  <button
+                    type="button"
+                    data-testid="clear-wake-up-btn"
+                    onClick={handleClearWakeUp}
+                    title="Clear wake-up sync"
+                    aria-label="Clear wake-up sync"
+                    className="px-1.5 py-1.5 border border-l-0 font-mono text-[9px] font-bold uppercase cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      color: mutedInk,
+                      borderColor: 'var(--border-elevated)',
+                    }}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 disabled={isMaxTasksReached}
@@ -1216,24 +1833,12 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 }}
                 className="px-2.5 py-1.5 border font-mono text-[9px] font-bold tracking-wider uppercase transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 style={{
-                  backgroundColor: 'var(--accent)',
-                  color: 'var(--accent-fg)',
-                  borderColor: 'var(--accent)',
-                }}
-              >
-                {isMaxTasksReached ? 'MAX 3' : '+ ADD'}
-              </button>
-              <button
-                type="button"
-                onClick={handleAutoArrange}
-                className="px-2.5 py-1.5 border font-mono text-[9px] font-bold tracking-wider uppercase transition-colors cursor-pointer"
-                style={{
                   backgroundColor: 'var(--bg-surface)',
                   color: 'var(--ink-primary)',
                   borderColor: 'var(--border-elevated)',
                 }}
               >
-                AUTO-ARRANGE
+                {isMaxTasksReached ? 'MAX 3' : '+ ADD'}
               </button>
               <button
                 type="button"
@@ -1241,11 +1846,11 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 className="px-2.5 py-1.5 border font-mono text-[9px] font-bold tracking-wider uppercase transition-colors cursor-pointer"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--status-err)',
+                  color: '#F43F5E',
                   borderColor: 'var(--border-elevated)',
                 }}
               >
-                SPIKE
+                + SPIKE
               </button>
               <button
                 type="button"
@@ -1253,7 +1858,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 className="px-2.5 py-1.5 border font-mono text-[9px] font-bold tracking-wider uppercase transition-colors cursor-pointer"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
-                  color: 'var(--ink-secondary)',
+                  color: mutedInk,
                   borderColor: 'var(--border-hairline)',
                 }}
               >
@@ -1269,7 +1874,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
         {/* PRIMARY PLATE: 18-HOUR TIMELINE & FIG 3.0 MANIFOLD */}
         <section className="flex-1 flex flex-col p-3 sm:p-4 w-full max-w-full overflow-x-auto min-w-0">
           <div
-            className="min-w-[780px] flex-1 flex flex-col border"
+            className="min-w-[660px] lg:min-w-0 w-full flex-1 flex flex-col border"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-elevated)',
@@ -1284,13 +1889,13 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
               }}
             >
               <span className="font-mono text-[10px] font-bold tracking-widest uppercase">
-                PLATE I // 00h–18h TEMPORAL TELEMETRY
+                TODAY&apos;S TIMELINE (18H)
               </span>
-              <div className="flex items-center gap-4 font-mono text-[9px]">
+              <div className="flex items-center gap-4 font-mono text-[9px]" style={{ color: mutedInk }}>
                 <span className="flex items-center gap-1.5">
                   <span
                     className="w-2 h-2 inline-block"
-                    style={{ backgroundColor: 'var(--accent)' }}
+                    style={{ backgroundColor: accentBg }}
                   />
                   LOCKED
                 </span>
@@ -1302,7 +1907,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                       borderColor: 'var(--border-elevated)',
                     }}
                   />
-                  ACTIVE
+                  OPEN
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span
@@ -1314,7 +1919,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
               </div>
             </div>
 
-            {/* TOP HOUR AXIS RULER (00h - 18h) */}
+            {/* TOP HOUR AXIS RULER (00h - 18h / Local Clock) */}
             <div
               className="flex border-b"
               style={{
@@ -1323,16 +1928,16 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
               }}
             >
               <div
-                className="w-36 shrink-0 border-r px-3 py-1 flex items-center justify-between"
+                className="w-28 shrink-0 border-r px-2 py-1 flex items-center justify-between"
                 style={{ borderColor: 'var(--border-elevated)' }}
               >
                 <span className="font-mono text-[9px] font-bold tracking-wider uppercase">TIME</span>
-                <span className="font-mono text-[9px]" style={{ color: 'var(--ink-muted)' }}>
-                  1h
+                <span className="font-mono text-[8px] tabular-nums" style={{ color: mutedInk }}>
+                  {wakeUpTimestamp ? 'LOCAL' : '1h'}
                 </span>
               </div>
               <div
-                className="flex-1 grid divide-x"
+                className="flex-1 relative grid divide-x"
                 style={{
                   gridTemplateColumns: 'repeat(18, minmax(0, 1fr))',
                   borderColor: 'var(--border-hairline)',
@@ -1341,54 +1946,109 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 {hoursArray.map((h) => (
                   <div
                     key={h}
-                    className="font-mono text-[9px] font-medium px-1 py-1 flex items-center justify-between"
-                    style={{ borderColor: 'var(--border-hairline)' }}
+                    className="font-mono text-[8px] font-medium px-0 py-1 flex items-center justify-center whitespace-nowrap overflow-hidden tabular-nums"
+                    style={{ borderColor: 'var(--border-hairline)', color: mutedInk }}
                   >
-                    <span>{String(h).padStart(2, '0')}h</span>
-                    {h === TOTAL_HOURS - 1 && <span className="font-semibold">18h</span>}
+                    <span>{formatTimelineAxisHour(h, wakeUpTimestamp)}</span>
                   </div>
                 ))}
+                {nowMarker.visible && (
+                  <div
+                    data-testid="now-marker-badge"
+                    style={{
+                      left: `${nowMarker.pct}%`,
+                      backgroundColor: '#F59E0B',
+                      color: '#09090B',
+                    }}
+                    className={`absolute top-0 bottom-0 ${
+                      nowMarker.pct < 6
+                        ? 'translate-x-0'
+                        : nowMarker.pct > 94
+                          ? '-translate-x-full'
+                          : '-translate-x-1/2'
+                    } px-1 flex items-center font-mono text-[8px] font-bold tracking-wider z-20 pointer-events-none whitespace-nowrap`}
+                  >
+                    NOW {nowMarker.formattedClock}
+                  </div>
+                )}
+              </div>
+              <div
+                className="w-20 shrink-0 border-l px-1.5 py-1 flex items-center justify-between"
+                style={{ borderColor: 'var(--border-elevated)' }}
+              >
+                <span className="font-mono text-[8px] font-bold tabular-nums">
+                  {formatTimelineAxisHour(TOTAL_HOURS, wakeUpTimestamp)}
+                </span>
+                <span className="font-mono text-[8px] uppercase" style={{ color: mutedInk }}>
+                  +18h
+                </span>
               </div>
             </div>
 
-            {/* ROW 1: FIG 1.0 — SIGNAL TRACE */}
+            {/* ROW 1: ENERGY & FOCUS CURVE (3 TIERS + DUAL-SIDE AXES + PEAK DISTURBANCES) */}
             <div className="flex border-b" style={{ borderColor: 'var(--border-elevated)' }}>
+              {/* Left Curve Header + Formal Left Y-Axis */}
               <div
-                className="w-36 shrink-0 border-r p-2.5 flex flex-col justify-between"
+                className="w-28 shrink-0 border-r relative flex flex-col justify-between p-1.5"
                 style={{
                   backgroundColor: 'var(--bg-elevated)',
                   borderColor: 'var(--border-elevated)',
                 }}
               >
-                <div
-                  className="font-mono text-[9px] uppercase tracking-widest"
-                  style={{ color: 'var(--ink-muted)' }}
-                >
-                  FIG 1.0
-                </div>
-                <div>
-                  <div className="font-mono text-[10px] font-bold leading-snug uppercase">
-                    SIGNAL TRACE
+                <div className="w-12">
+                  <div className="font-mono text-[8px] font-bold leading-tight uppercase">
+                    ENERGY CURVE
                   </div>
                   <button
                     type="button"
                     onClick={handleAddRecoveryBlock}
-                    className="font-mono text-[8px] mt-1 px-1.5 py-0.5 border uppercase cursor-pointer"
+                    className="font-mono text-[7px] mt-1 px-1 py-0.5 border uppercase cursor-pointer whitespace-nowrap"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
                       color: 'var(--ink-primary)',
                       borderColor: 'var(--border-elevated)',
                     }}
                   >
-                    + MEAL/BREAK
+                    + BLOCK
                   </button>
+                </div>
+
+                {/* Left-Side Formal Tier Axis Ticks & Labels */}
+                <div className="pointer-events-none">
+                  {[
+                    { label: 'PEAK FOCUS', top: '20%' },
+                    { label: 'STEADY', top: '50%' },
+                    { label: 'RECOVERY', top: '82%' },
+                  ].map((tier) => (
+                    <div
+                      key={tier.label}
+                      style={{ top: tier.top }}
+                      className="absolute right-0 -translate-y-1/2 flex items-center gap-1"
+                    >
+                      <span
+                        className="font-mono text-[7px] font-semibold tracking-wider uppercase"
+                        style={{ color: mutedInk }}
+                      >
+                        {tier.label}
+                      </span>
+                      <span
+                        className="w-1.5 h-[1px] inline-block"
+                        style={{ backgroundColor: 'var(--ink-secondary)' }}
+                      />
+                    </div>
+                  ))}
                 </div>
               </div>
 
+              {/* Center Interactive 3-Tier Graph */}
               <div
-                className="flex-1 relative h-20 overflow-hidden"
+                ref={curveContainerRef}
+                data-testid="energy-curve-track"
+                onClick={handleCurveTrackClick}
+                className="flex-1 relative h-32 overflow-hidden cursor-crosshair select-none"
                 style={{ backgroundColor: 'var(--bg-surface)' }}
               >
+                {/* Vertical Hour Gridlines */}
                 <div
                   className="absolute inset-0 grid pointer-events-none"
                   style={{ gridTemplateColumns: 'repeat(18, minmax(0, 1fr))' }}
@@ -1402,6 +2062,56 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                   ))}
                 </div>
 
+                {/* 3 Horizontal Tier Reference Gridlines */}
+                {[
+                  { tier: 'peak', top: '20%' },
+                  { tier: 'steady', top: '50%' },
+                  { tier: 'recovery', top: '82%' },
+                ].map((line) => (
+                  <div
+                    key={line.tier}
+                    style={{ top: line.top, borderColor: 'var(--border-hairline)' }}
+                    className="absolute left-0 right-0 border-t border-dashed pointer-events-none"
+                  />
+                ))}
+
+                {/* Interactive Tier Anchors along Timeline */}
+                <div className="absolute inset-0 pointer-events-none">
+                  {[3, 6, 9, 12, 15].map((h) => (
+                    <div
+                      key={h}
+                      style={{ left: `${(h / TOTAL_HOURS) * 100}%` }}
+                      className="absolute top-0 bottom-0"
+                    >
+                      <span
+                        style={{
+                          top: '20%',
+                          borderColor: mutedInk,
+                          backgroundColor: 'var(--bg-surface)',
+                        }}
+                        className="absolute -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 border opacity-55"
+                      />
+                      <span
+                        style={{
+                          top: '50%',
+                          borderColor: mutedInk,
+                          backgroundColor: 'var(--bg-surface)',
+                        }}
+                        className="absolute -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 border opacity-55"
+                      />
+                      <span
+                        style={{
+                          top: '82%',
+                          borderColor: mutedInk,
+                          backgroundColor: 'var(--bg-surface)',
+                        }}
+                        className="absolute -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 border opacity-55"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                {/* SVG Energy Trace */}
                 <svg
                   className="absolute inset-0 w-full h-full pointer-events-none"
                   preserveAspectRatio="none"
@@ -1414,58 +2124,220 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                   <path
                     fill="none"
                     stroke={isPaper ? '#141414' : '#FAFAFA'}
-                    strokeWidth="1.35"
+                    strokeWidth="1.45"
                     d={tracePaths.lineD}
                   />
                 </svg>
 
+                {/* Logged Peak Disturbance Nodes */}
+                {energyPeaks.map((peak) => {
+                  const leftPct = (peak.hour / TOTAL_HOURS) * 100;
+                  const topPct = peak.tier === 'peak' ? 14 : peak.tier === 'steady' ? 32 : 52;
+                  return (
+                    <button
+                      key={peak.id}
+                      type="button"
+                      data-testid="energy-peak-node"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEnergyPeaks((prev) => prev.filter((p) => p.id !== peak.id));
+                        triggerGentleWaveSwell(peak.hour, -0.18);
+                        showToast(`PEAK REMOVED AT ${peak.hour}h`);
+                      }}
+                      title={`Energy Peak (${peak.hour}h, ${peak.tier.toUpperCase()}) — click to remove`}
+                      style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                      className="absolute -translate-x-1/2 -translate-y-1/2 z-20 group cursor-pointer focus:outline-none"
+                    >
+                      <span
+                        className="block w-2.5 h-2.5 rotate-45 border transition-transform group-hover:scale-125"
+                        style={{
+                          backgroundColor: '#F59E0B',
+                          borderColor: isPaper ? '#18181B' : '#FAFAFA',
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+
+                {/* Curve Blocks (Meal, Exercise, Break, Focus) with Drag & Triple-Tap Crop */}
                 {fixedBlocks.map((block) => {
                   const leftPct = (block.start / TOTAL_HOURS) * 100;
                   const widthPct = (block.duration / TOTAL_HOURS) * 100;
                   const endHour = +Math.min(TOTAL_HOURS, block.start + block.duration).toFixed(1);
                   const isEditing = editingBlockId === block.id;
+                  const isCropping = cropBlockId === block.id;
+                  const isFocusBlock = block.type === 'focus';
+
+                  const blockBgStyle: React.CSSProperties = isFocusBlock
+                    ? {
+                        backgroundColor: isPaper ? 'rgba(16, 185, 129, 0.14)' : 'rgba(16, 185, 129, 0.16)',
+                        backgroundImage:
+                          'repeating-linear-gradient(45deg, rgba(16,185,129,0.22) 0px, rgba(16,185,129,0.22) 1px, transparent 1px, transparent 8px)',
+                      }
+                    : recoveryHatchStyle;
 
                   return (
-                    <button
+                    <div
                       key={block.id}
-                      type="button"
-                      onClick={() => setEditingBlockId(isEditing ? null : block.id)}
-                      title={`Edit ${block.label} (${block.start}h–${endHour}h)`}
+                      role="button"
+                      tabIndex={0}
+                      data-crop-block-id={block.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                      }}
+                      onDragStart={(e) => e.preventDefault()}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0 && e.pointerType === 'mouse') return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setDraggingId(block.id);
+                        curveDragRef.current = {
+                          blockId: block.id,
+                          startX: e.clientX,
+                          origStart: block.start,
+                          moved: false,
+                        };
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setEditingBlockId(isEditing ? null : block.id);
+                        }
+                      }}
+                      title={`${block.label} (${block.start}h–${endHour}h) — Click to edit, Drag to move, Triple-click to crop`}
                       style={{
                         left: `${leftPct}%`,
                         width: `${widthPct}%`,
-                        ...recoveryHatchStyle,
-                        borderColor: isEditing ? 'var(--accent)' : 'var(--border-elevated)',
+                        touchAction: 'none',
+                        ...blockBgStyle,
+                        borderColor: isCropping
+                          ? '#F59E0B'
+                          : isEditing
+                            ? isPaper
+                              ? '#18181B'
+                              : '#FAFAFA'
+                            : isFocusBlock
+                              ? accentBorder
+                              : 'var(--border-elevated)',
+                        boxShadow: isCropping ? '0 0 0 1px #F59E0B' : undefined,
                       }}
-                      className="absolute top-1.5 bottom-1.5 border flex flex-col items-center justify-center cursor-pointer transition-all hover:brightness-105 focus:outline-none"
+                      className={`absolute ${
+                        isFocusBlock ? 'top-1.5 bottom-10' : 'top-8 bottom-1.5'
+                      } border flex flex-col items-center justify-center ${
+                        draggingId === block.id ? 'cursor-grabbing z-30' : 'cursor-grab z-10'
+                      } transition-colors hover:brightness-105 focus:outline-none select-none`}
                     >
+                      {isCropping && (
+                        <>
+                          <div
+                            role="slider"
+                            aria-label="Crop left edge"
+                            aria-valuemin={0}
+                            aria-valuemax={endHour - 0.5}
+                            aria-valuenow={block.start}
+                            data-crop-handle="left"
+                            onClick={(e) => e.stopPropagation()}
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setDraggingId(block.id);
+                              cropDragRef.current = { track: 'curve', blockId: block.id, edge: 'left' };
+                            }}
+                            style={{ backgroundColor: '#F59E0B', touchAction: 'none' }}
+                            className="absolute -left-1.5 top-0 bottom-0 w-3 cursor-ew-resize z-30 flex items-center justify-center border border-black"
+                          >
+                            <span className="w-[1px] h-4 bg-black" />
+                          </div>
+                          <div
+                            role="slider"
+                            aria-label="Crop right edge"
+                            aria-valuemin={block.start + 0.5}
+                            aria-valuemax={TOTAL_HOURS}
+                            aria-valuenow={endHour}
+                            data-crop-handle="right"
+                            onClick={(e) => e.stopPropagation()}
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setDraggingId(block.id);
+                              cropDragRef.current = { track: 'curve', blockId: block.id, edge: 'right' };
+                            }}
+                            style={{ backgroundColor: '#F59E0B', touchAction: 'none' }}
+                            className="absolute -right-1.5 top-0 bottom-0 w-3 cursor-ew-resize z-30 flex items-center justify-center border border-black"
+                          >
+                            <span className="w-[1px] h-4 bg-black" />
+                          </div>
+                        </>
+                      )}
+
                       <div
-                        className="border px-1.5 py-0.5 text-center max-w-full"
+                        className="border px-1.5 py-0.5 text-center max-w-full pointer-events-none"
                         style={{
-                          backgroundColor: isEditing ? 'var(--accent)' : 'var(--bg-surface)',
-                          color: isEditing ? 'var(--accent-fg)' : 'var(--ink-primary)',
-                          borderColor: 'var(--border-elevated)',
+                          backgroundColor: isEditing ? (isPaper ? '#18181B' : '#FAFAFA') : 'var(--bg-surface)',
+                          color: isEditing ? (isPaper ? '#FAFAFA' : '#09090B') : 'var(--ink-primary)',
+                          borderColor: isFocusBlock ? accentBorder : 'var(--border-elevated)',
                         }}
                       >
-                        <div className="font-mono text-[9px] font-bold tracking-wider truncate">
+                        <div className="font-mono text-[8px] font-bold tracking-wider truncate">
                           {block.label}
                         </div>
                         <div
                           className="font-mono text-[8px] tabular-nums"
                           style={{
-                            color: isEditing ? 'var(--accent-fg)' : 'var(--ink-muted)',
+                            color: isEditing ? (isPaper ? '#FAFAFA' : '#09090B') : mutedInk,
                           }}
                         >
                           {block.start}h–{endHour}h
                         </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
+
+                {/* Live NOW Marker Line */}
+                {nowMarker.visible && (
+                  <div
+                    data-testid="now-marker-line-curve"
+                    style={{ left: `${nowMarker.pct}%`, backgroundColor: '#F59E0B' }}
+                    className="absolute top-0 bottom-0 w-[1.5px] z-20 pointer-events-none"
+                  />
+                )}
+              </div>
+
+              {/* Right-Side Formal Vertical Axis Borders, Tick Marks & Tier Labels */}
+              <div
+                className="w-20 shrink-0 border-l relative"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  borderColor: 'var(--border-elevated)',
+                }}
+              >
+                {[
+                  { label: 'PEAK FOCUS', top: '20%' },
+                  { label: 'STEADY', top: '50%' },
+                  { label: 'RECOVERY', top: '82%' },
+                ].map((tier) => (
+                  <div
+                    key={tier.label}
+                    style={{ top: tier.top }}
+                    className="absolute left-0 -translate-y-1/2 flex items-center gap-1"
+                  >
+                    <span
+                      className="w-1.5 h-[1px] inline-block"
+                      style={{ backgroundColor: 'var(--ink-secondary)' }}
+                    />
+                    <span
+                      className="font-mono text-[7px] font-semibold tracking-wider uppercase"
+                      style={{ color: mutedInk }}
+                    >
+                      {tier.label}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
 
-            {/* INLINE RECOVERY BLOCK EDITOR BAR (when MEAL/EXERCISE clicked) */}
+            {/* INLINE RECOVERY / CURVE BLOCK EDITOR BAR */}
             {editingBlock && (
               <div
                 className="border-b px-4 py-2.5 flex flex-wrap items-end justify-between gap-3"
@@ -1476,14 +2348,46 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
               >
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="font-mono text-[9px] font-bold uppercase tracking-widest self-center mr-1">
-                    EDIT RECOVERY //
+                    EDIT BLOCK //
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="recovery-type-select"
+                      className="block font-mono text-[8px] font-semibold uppercase tracking-wider mb-0.5"
+                      style={{ color: mutedInk }}
+                    >
+                      TYPE
+                    </label>
+                    <select
+                      id="recovery-type-select"
+                      value={editingBlock.type}
+                      onChange={(e) => {
+                        const nextType = e.target.value as RecoveryBlockType;
+                        handleUpdateBlock(editingBlock.id, {
+                          type: nextType,
+                          label: nextType.toUpperCase(),
+                        });
+                      }}
+                      className="border px-2 py-1 text-xs font-mono uppercase outline-none"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--ink-primary)',
+                        borderColor: 'var(--border-elevated)',
+                      }}
+                    >
+                      <option value="meal">MEAL</option>
+                      <option value="exercise">EXERCISE</option>
+                      <option value="break">BREAK</option>
+                      <option value="focus">FOCUS</option>
+                    </select>
                   </div>
 
                   <div>
                     <label
                       htmlFor="recovery-label-input"
                       className="block font-mono text-[8px] font-semibold uppercase tracking-wider mb-0.5"
-                      style={{ color: 'var(--ink-muted)' }}
+                      style={{ color: mutedInk }}
                     >
                       LABEL
                     </label>
@@ -1494,7 +2398,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                       onChange={(e) =>
                         handleUpdateBlock(editingBlock.id, { label: e.target.value })
                       }
-                      className="w-32 border px-2 py-1 text-xs font-mono uppercase outline-none"
+                      className="w-28 border px-2 py-1 text-xs font-mono uppercase outline-none"
                       style={{
                         backgroundColor: 'var(--bg-surface)',
                         color: 'var(--ink-primary)',
@@ -1507,7 +2411,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                     <label
                       htmlFor="recovery-start-input"
                       className="block font-mono text-[8px] font-semibold uppercase tracking-wider mb-0.5"
-                      style={{ color: 'var(--ink-muted)' }}
+                      style={{ color: mutedInk }}
                     >
                       START (0–17.5h)
                     </label>
@@ -1557,7 +2461,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                     <label
                       htmlFor="recovery-duration-input"
                       className="block font-mono text-[8px] font-semibold uppercase tracking-wider mb-0.5"
-                      style={{ color: 'var(--ink-muted)' }}
+                      style={{ color: mutedInk }}
                     >
                       DURATION (0.5–6h)
                     </label>
@@ -1622,9 +2526,9 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                     onClick={() => setEditingBlockId(null)}
                     className="px-2.5 py-1 border font-mono text-[9px] font-bold uppercase tracking-wider cursor-pointer"
                     style={{
-                      backgroundColor: 'var(--accent)',
-                      color: 'var(--accent-fg)',
-                      borderColor: 'var(--accent)',
+                      backgroundColor: isPaper ? '#18181B' : '#FAFAFA',
+                      color: isPaper ? '#FAFAFA' : '#09090B',
+                      borderColor: 'var(--border-elevated)',
                     }}
                   >
                     DONE
@@ -1633,10 +2537,10 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
               </div>
             )}
 
-            {/* ROW 2: FIG 2.0 — TASK TRAJECTORY */}
+            {/* ROW 2: CRITICAL SIGNAL (MAX 3) */}
             <div className="flex border-b" style={{ borderColor: 'var(--border-elevated)' }}>
               <div
-                className="w-36 shrink-0 border-r p-2.5 flex flex-col justify-between"
+                className="w-28 shrink-0 border-r p-2 flex flex-col justify-between"
                 style={{
                   backgroundColor: 'var(--bg-elevated)',
                   borderColor: 'var(--border-elevated)',
@@ -1645,21 +2549,21 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 <div>
                   <div
                     className="font-mono text-[9px] uppercase tracking-widest"
-                    style={{ color: 'var(--ink-muted)' }}
+                    style={{ color: mutedInk }}
                   >
-                    FIG 2.0
+                    TASKS
                   </div>
                   <div className="font-mono text-[10px] font-bold leading-snug uppercase mt-0.5">
-                    TASK TRAJECTORY
+                    CRITICAL SIGNAL (MAX {MAX_SIGNAL_TASKS})
                   </div>
                 </div>
-                <div className="font-mono text-[9px]" style={{ color: 'var(--ink-muted)' }}>
-                  {String(tasks.length).padStart(2, '0')} NODES
+                <div className="font-mono text-[9px]" style={{ color: mutedInk }}>
+                  {tasks.length} / {MAX_SIGNAL_TASKS}
                 </div>
               </div>
 
               <div
-                className="flex-1 relative min-h-[116px] flex flex-col justify-between"
+                className="flex-1 relative min-h-[132px] flex flex-col justify-between"
                 style={{ backgroundColor: 'var(--bg-canvas)' }}
               >
                 <div
@@ -1679,13 +2583,21 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                   {taskLanes.map(({ task, endHour, topPx }) => {
                     const startPct = (task.start / TOTAL_HOURS) * 100;
                     const widthPct = (task.duration / TOTAL_HOURS) * 100;
+                    const isCropping = cropBlockId === task.id;
 
                     return (
-                      <button
+                      <div
                         key={task.id}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
+                        data-crop-block-id={task.id}
+                        data-testid={`signal-block-${task.id}`}
+                        onDragStart={(e) => e.preventDefault()}
                         onPointerDown={(e) => {
-                          e.currentTarget.setPointerCapture(e.pointerId);
+                          if (e.button !== 0 && e.pointerType === 'mouse') return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setDraggingId(task.id);
                           dragStateRef.current = {
                             taskId: task.id,
                             startX: e.clientX,
@@ -1693,87 +2605,141 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                             moved: false,
                           };
                         }}
-                        onPointerMove={(e) => {
-                          const ds = dragStateRef.current;
-                          const rect = trajectoryContainerRef.current?.getBoundingClientRect();
-                          if (!ds || ds.taskId !== task.id || !rect || rect.width <= 0) return;
-                          const dx = e.clientX - ds.startX;
-                          if (Math.abs(dx) > 6) ds.moved = true;
-                          if (!ds.moved) return;
-                          const deltaHours = (dx / rect.width) * TOTAL_HOURS;
-                          const maxStart = Math.max(0, TOTAL_HOURS - task.duration);
-                          const snapped = Math.max(0, Math.min(maxStart, snapHalf(ds.origStart + deltaHours)));
-                          setTasks((prev) =>
-                            prev.map((item) => (item.id === task.id ? { ...item, start: snapped } : item))
-                          );
-                        }}
-                        onPointerUp={(e) => {
-                          const ds = dragStateRef.current;
-                          dragStateRef.current = null;
-                          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                            e.currentTarget.releasePointerCapture(e.pointerId);
-                          }
-                          if (!ds || !ds.moved) {
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
                             handleToggleTask(task.id);
-                          } else {
-                            showToast(`MOVED ${task.code} TO ${task.start}h`);
                           }
                         }}
+                        title={`${task.name} (${task.start}h–${endHour}h) — Click to lock, Drag to move, Triple-click to crop`}
                         style={{
                           left: `${startPct}%`,
                           width: `${widthPct}%`,
                           top: `${topPx}px`,
                           touchAction: 'none',
-                          backgroundColor: task.completed ? 'var(--accent)' : 'var(--bg-surface)',
-                          color: task.completed ? 'var(--accent-fg)' : 'var(--ink-primary)',
-                          borderColor: 'var(--border-elevated)',
+                          backgroundColor: task.completed ? accentBg : 'var(--bg-surface)',
+                          color: task.completed ? accentFg : 'var(--ink-primary)',
+                          borderColor: isCropping
+                            ? '#F59E0B'
+                            : task.completed
+                              ? accentBorder
+                              : 'var(--border-elevated)',
+                          boxShadow: isCropping ? '0 0 0 1px #F59E0B' : undefined,
                         }}
-                        className="absolute h-[42px] px-2.5 py-1 border cursor-grab active:cursor-grabbing transition-colors duration-200 select-none flex flex-col justify-between text-left"
+                        className={`absolute min-h-[54px] h-auto px-2.5 py-1.5 border ${
+                          draggingId === task.id ? 'cursor-grabbing z-30 shadow-lg' : 'cursor-grab'
+                        } transition-colors duration-200 select-none flex flex-col justify-between gap-1 text-left focus:outline-none`}
                       >
-                        <div className="flex items-center justify-between gap-1.5 overflow-hidden w-full">
-                          <div className="flex items-center gap-1.5 truncate">
+                        {isCropping && (
+                          <>
+                            <div
+                              role="slider"
+                              aria-label="Crop task left edge"
+                              aria-valuemin={0}
+                              aria-valuemax={endHour - 0.5}
+                              aria-valuenow={task.start}
+                              data-crop-handle="left"
+                              onClick={(e) => e.stopPropagation()}
+                              onPointerDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setDraggingId(task.id);
+                                cropDragRef.current = { track: 'task', blockId: task.id, edge: 'left' };
+                              }}
+                              style={{ backgroundColor: '#F59E0B', touchAction: 'none' }}
+                              className="absolute -left-1.5 top-0 bottom-0 w-3 cursor-ew-resize z-30 flex items-center justify-center border border-black"
+                            >
+                              <span className="w-[1px] h-4 bg-black" />
+                            </div>
+                            <div
+                              role="slider"
+                              aria-label="Crop task right edge"
+                              aria-valuemin={task.start + 0.5}
+                              aria-valuemax={TOTAL_HOURS}
+                              aria-valuenow={endHour}
+                              data-crop-handle="right"
+                              onClick={(e) => e.stopPropagation()}
+                              onPointerDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setDraggingId(task.id);
+                                cropDragRef.current = { track: 'task', blockId: task.id, edge: 'right' };
+                              }}
+                              style={{ backgroundColor: '#F59E0B', touchAction: 'none' }}
+                              className="absolute -right-1.5 top-0 bottom-0 w-3 cursor-ew-resize z-30 flex items-center justify-center border border-black"
+                            >
+                              <span className="w-[1px] h-4 bg-black" />
+                            </div>
+                          </>
+                        )}
+
+                        <div className="w-full min-w-0 overflow-hidden pointer-events-none flex flex-col justify-between gap-1">
+                          <div className="flex items-start gap-1.5 min-w-0 w-full">
                             <span
-                              className="font-mono text-[9px] font-bold px-1 border"
+                              className="font-mono text-[9px] font-bold px-1 border shrink-0 mt-0.5"
                               style={{
-                                backgroundColor: task.completed
-                                  ? 'var(--bg-surface)'
-                                  : 'var(--bg-elevated)',
-                                color: 'var(--ink-primary)',
-                                borderColor: 'var(--border-elevated)',
+                                backgroundColor: task.completed ? accentFg : 'var(--bg-elevated)',
+                                color: task.completed ? accentBg : 'var(--ink-primary)',
+                                borderColor: task.completed ? accentFg : 'var(--border-elevated)',
                               }}
                             >
                               {task.completed ? '✓' : '○'}
                             </span>
-                            <span className="font-mono text-[10px] font-bold truncate tracking-tight">
-                              {task.code}: {task.name}
+                            <span className="font-mono text-[10px] font-bold leading-snug tracking-tight min-w-0 flex-1 [overflow-wrap:anywhere] line-clamp-2">
+                              {task.name}
                             </span>
                           </div>
-                          <span className="font-mono text-[8px] uppercase opacity-75 shrink-0">
-                            {task.weight >= 1.8 ? 'MAX' : task.weight >= 1.4 ? 'HIGH' : 'MED'}
-                          </span>
+                          <div
+                            className="flex items-center justify-between gap-1 font-mono text-[8.5px] w-full tabular-nums overflow-hidden"
+                            style={{ color: task.completed ? accentFg : mutedInk }}
+                          >
+                            <span className="truncate">
+                              {task.start}h–{endHour}h
+                            </span>
+                            <span className="font-bold shrink-0">
+                              {task.weight >= 1.8 ? 'MAX' : task.weight >= 1.4 ? 'HIGH' : 'MED'} · {task.completed ? 'LOCKED' : `${task.duration}h`}
+                            </span>
+                          </div>
                         </div>
-                        <div className="flex items-center justify-between font-mono text-[9px] opacity-85 w-full tabular-nums">
-                          <span>
-                            {task.start}h–{endHour}h
-                          </span>
-                          <span className="font-semibold">
-                            {task.completed ? 'LOCKED' : `${task.duration}h`}
-                          </span>
-                        </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
+
+                {/* Live NOW Marker Line */}
+                {nowMarker.visible && (
+                  <div
+                    data-testid="now-marker-line-signal"
+                    style={{ left: `${nowMarker.pct}%`, backgroundColor: '#F59E0B' }}
+                    className="absolute top-0 bottom-0 w-[1.5px] z-20 pointer-events-none"
+                  />
+                )}
+              </div>
+
+              {/* Right Gutter Alignment Column */}
+              <div
+                className="w-20 shrink-0 border-l p-1.5 flex flex-col justify-between"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  borderColor: 'var(--border-elevated)',
+                }}
+              >
+                <span className="font-mono text-[8px] uppercase tracking-wider" style={{ color: mutedInk }}>
+                  SIGNAL
+                </span>
+                <span className="font-mono text-[10px] font-bold tabular-nums">
+                  {telemetry.totalSignalHours}h
+                </span>
               </div>
             </div>
 
-            {/* ROW 3: FIG 3.0 — NOISE MANIFOLD */}
+            {/* ROW 3: DISTRACTION WAVE */}
             <div
               className="flex flex-1 min-h-[220px] sm:min-h-[320px] border-b"
               style={{ borderColor: 'var(--border-elevated)' }}
             >
               <div
-                className="w-36 shrink-0 border-r p-2.5 flex flex-col justify-between"
+                className="w-28 shrink-0 border-r p-2 flex flex-col justify-between"
                 style={{
                   backgroundColor: 'var(--bg-elevated)',
                   borderColor: 'var(--border-elevated)',
@@ -1782,50 +2748,20 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 <div>
                   <div
                     className="font-mono text-[9px] uppercase tracking-widest"
-                    style={{ color: 'var(--ink-muted)' }}
+                    style={{ color: mutedInk }}
                   >
-                    FIG 3.0
+                    WAVE
                   </div>
                   <div className="font-mono text-[10px] font-bold leading-snug uppercase mt-0.5">
-                    NOISE MANIFOLD
+                    DISTRACTION WAVE
                   </div>
                 </div>
 
                 <div
-                  className="space-y-1.5 border-t pt-2"
-                  style={{ borderColor: 'var(--border-elevated)' }}
+                  className="border-t pt-2 font-mono text-[8px] uppercase tracking-wider"
+                  style={{ borderColor: 'var(--border-elevated)', color: mutedInk }}
                 >
-                  <div>
-                    <div
-                      className="font-mono text-[8px] uppercase tracking-widest"
-                      style={{ color: 'var(--ink-muted)' }}
-                    >
-                      DENSITY
-                    </div>
-                    <div className="font-mono text-[9px] font-bold">18,720 PTS</div>
-                  </div>
-                  <div>
-                    <div
-                      className="font-mono text-[8px] uppercase tracking-widest"
-                      style={{ color: 'var(--ink-muted)' }}
-                    >
-                      TORSION
-                    </div>
-                    <div className="font-mono text-[9px] font-bold tabular-nums">
-                      {telemetry.meanTorsion} rad
-                    </div>
-                  </div>
-                  <div>
-                    <div
-                      className="font-mono text-[8px] uppercase tracking-widest"
-                      style={{ color: 'var(--ink-muted)' }}
-                    >
-                      LOCK
-                    </div>
-                    <div className="font-mono text-[9px] font-bold tabular-nums">
-                      {telemetry.lockPct}%
-                    </div>
-                  </div>
+                  {energyPeaks.length} PEAKS // {spikes.length} SPIKES
                 </div>
               </div>
 
@@ -1854,7 +2790,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                             ? 'var(--ink-primary)'
                             : isHalf
                               ? 'var(--ink-secondary)'
-                              : 'var(--ink-muted)',
+                              : mutedInk,
                           opacity: isMajor ? 0.85 : isHalf ? 0.5 : 0.25,
                         }}
                         className={`absolute bottom-0 w-[1px] ${
@@ -1874,6 +2810,14 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                     onTouchEnd={handleCanvasTouchEnd}
                     className="block w-full h-full relative z-20 cursor-crosshair"
                   />
+
+                  {nowMarker.visible && (
+                    <div
+                      data-testid="now-marker-line-wave"
+                      style={{ left: `${nowMarker.pct}%`, backgroundColor: '#F59E0B' }}
+                      className="absolute top-0 bottom-0 w-[1.5px] z-30 pointer-events-none"
+                    />
+                  )}
 
                   {hoverProbe && (
                     <>
@@ -1902,12 +2846,8 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                         className="absolute z-30 pointer-events-none border px-2 py-1 font-mono text-[9px] leading-tight"
                       >
                         <div className="font-bold">T = {hoverProbe.hour}h</div>
-                        <div>
-                          AMP: {hoverProbe.ampDb} dB // TORS: {hoverProbe.tors} rad
-                        </div>
-                        <div style={{ color: 'var(--ink-muted)' }}>
-                          ENTROPY: {hoverProbe.entropy}
-                        </div>
+                        <div>FOCUS: {hoverProbe.localSignalPct}%</div>
+                        <div style={{ color: mutedInk }}>{hoverProbe.localState}</div>
                       </div>
                     </>
                   )}
@@ -1921,26 +2861,46 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                   }}
                 >
                   <span className="font-semibold uppercase tracking-wider">
-                    SOLVER // ζ=1.0
+                    MANIFOLD FIELD
                   </span>
-                  <span style={{ color: 'var(--ink-muted)' }}>
+                  <span style={{ color: mutedInk }}>
                     {hoverProbe
-                      ? `${hoverProbe.hour}h // ${hoverProbe.ampDb} dB // ${hoverProbe.tors} rad // E:${hoverProbe.entropy}`
-                      : '00h–18h PROBE'}
+                      ? `${hoverProbe.hour}h // ${hoverProbe.localSignalPct}% FOCUS // ${hoverProbe.localState}`
+                      : wakeUpTimestamp
+                        ? `${formatLocalClock(wakeUpTimestamp)}→${formatLocalClock(wakeUpTimestamp + TOTAL_HOURS * 3_600_000)}`
+                        : '00h–18h TIMELINE'}
                   </span>
                 </div>
               </div>
+
+              {/* Right Gutter Alignment Column */}
+              <div
+                className="w-20 shrink-0 border-l p-1.5 flex flex-col justify-between"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  borderColor: 'var(--border-elevated)',
+                }}
+              >
+                <span className="font-mono text-[8px] uppercase tracking-wider" style={{ color: mutedInk }}>
+                  PEAKS
+                </span>
+                <span className="font-mono text-[10px] font-bold tabular-nums">
+                  {energyPeaks.length}
+                </span>
+              </div>
             </div>
 
-            {/* BOTTOM HOUR AXIS RULER (00h - 18h) */}
+            {/* BOTTOM HOUR AXIS RULER (00h - 18h / Local Clock) */}
             <div className="flex" style={{ backgroundColor: 'var(--bg-elevated)' }}>
               <div
-                className="w-36 shrink-0 border-r px-3 py-1 flex items-center justify-between"
+                className="w-28 shrink-0 border-r px-2 py-1 flex items-center justify-between"
                 style={{ borderColor: 'var(--border-elevated)' }}
               >
-                <span className="font-mono text-[9px] font-semibold uppercase">EPOCH</span>
-                <span className="font-mono text-[9px]" style={{ color: 'var(--ink-muted)' }}>
-                  00h→18h
+                <span className="font-mono text-[9px] font-semibold uppercase">WINDOW</span>
+                <span className="font-mono text-[8px] tabular-nums" style={{ color: mutedInk }}>
+                  {wakeUpTimestamp
+                    ? `${formatLocalClock(wakeUpTimestamp)}`
+                    : '00h→18h'}
                 </span>
               </div>
               <div
@@ -1953,35 +2913,41 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 {hoursArray.map((h) => (
                   <div
                     key={h}
-                    className="font-mono text-[9px] px-1 py-1 flex items-center justify-between"
+                    className="font-mono text-[8px] px-0 py-1 flex items-center justify-center whitespace-nowrap overflow-hidden tabular-nums"
                     style={{
-                      color: 'var(--ink-muted)',
+                      color: mutedInk,
                       borderColor: 'var(--border-hairline)',
                     }}
                   >
-                    <span>{String(h).padStart(2, '0')}h</span>
-                    {h === TOTAL_HOURS - 1 && (
-                      <span className="font-semibold" style={{ color: 'var(--ink-primary)' }}>
-                        18h
-                      </span>
-                    )}
+                    <span>{formatTimelineAxisHour(h, wakeUpTimestamp)}</span>
                   </div>
                 ))}
+              </div>
+              <div
+                className="w-20 shrink-0 border-l px-1.5 py-1 flex items-center justify-between"
+                style={{ borderColor: 'var(--border-elevated)' }}
+              >
+                <span className="font-mono text-[8px] font-bold tabular-nums">
+                  {formatTimelineAxisHour(TOTAL_HOURS, wakeUpTimestamp)}
+                </span>
+                <span className="font-mono text-[8px] uppercase" style={{ color: mutedInk }}>
+                  END
+                </span>
               </div>
             </div>
           </div>
         </section>
 
-        {/* RIGHT SIDEBAR: 01 // SOLVER, 02 // INJECT NODE, 03 // QUEUE */}
+        {/* RIGHT SIDEBAR: SCHEDULE CONTROLS, ADD SIGNAL TASK, NOISE BIN */}
         <aside
-          className="w-full lg:w-[360px] xl:w-[390px] border-t lg:border-t-0 lg:border-l flex flex-col justify-between p-4 overflow-y-auto"
+          className="w-full lg:w-[300px] xl:w-[320px] shrink-0 border-t lg:border-t-0 lg:border-l flex flex-col justify-between p-4 overflow-y-auto"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-elevated)',
           }}
         >
           <div className="space-y-3.5">
-            {/* Module 01: Solver Actions */}
+            {/* Module 01: Schedule Controls */}
             <div
               className="border p-3"
               style={{
@@ -1994,16 +2960,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 style={{ borderColor: 'var(--border-elevated)' }}
               >
                 <span className="font-mono text-[10px] font-bold tracking-widest uppercase">
-                  01 // SOLVER
-                </span>
-                <span
-                  className="font-mono text-[9px] px-1.5 py-0.5"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'var(--accent-fg)',
-                  }}
-                >
-                  60 FPS
+                  SCHEDULE CONTROLS
                 </span>
               </div>
 
@@ -2013,12 +2970,12 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                   onClick={handleAutoArrange}
                   className="px-2.5 py-1.5 border font-mono text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer"
                   style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'var(--accent-fg)',
-                    borderColor: 'var(--accent)',
+                    backgroundColor: isPaper ? '#18181B' : '#FAFAFA',
+                    color: isPaper ? '#FAFAFA' : '#09090B',
+                    borderColor: 'var(--border-elevated)',
                   }}
                 >
-                  ⊞ AUTO-ARRANGE
+                  AUTO-ARRANGE
                 </button>
                 <button
                   type="button"
@@ -2026,11 +2983,11 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                   className="px-2.5 py-1.5 border font-mono text-[10px] font-bold tracking-wider uppercase transition-colors cursor-pointer"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
-                    color: 'var(--status-err)',
+                    color: '#F43F5E',
                     borderColor: 'var(--border-elevated)',
                   }}
                 >
-                  ⚡ SPIKE
+                  + SPIKE
                 </button>
               </div>
               <button
@@ -2039,15 +2996,15 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 className="w-full mt-2 px-2.5 py-1 border font-mono text-[9px] font-semibold tracking-wider uppercase transition-colors cursor-pointer"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--ink-secondary)',
+                  color: mutedInk,
                   borderColor: 'var(--border-hairline)',
                 }}
               >
-                PURGE NOISE
+                CLEAR DISTRACTIONS
               </button>
             </div>
 
-            {/* Module 02: Inject Signal Task Block */}
+            {/* Module 02: Add Signal Task */}
             <form
               onSubmit={handleAddTask}
               className="border p-3 space-y-2.5"
@@ -2061,9 +3018,9 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 style={{ borderColor: 'var(--border-elevated)' }}
               >
                 <span className="font-mono text-[10px] font-bold tracking-widest uppercase">
-                  02 // INJECT NODE
+                  ADD SIGNAL TASK
                 </span>
-                <span className="font-mono text-[9px]" style={{ color: 'var(--ink-muted)' }}>
+                <span className="font-mono text-[9px]" style={{ color: mutedInk }}>
                   MAX {MAX_SIGNAL_TASKS} // 00h–18h
                 </span>
               </div>
@@ -2072,9 +3029,9 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 <label
                   htmlFor="task-name-input"
                   className="block font-mono text-[8px] font-semibold uppercase tracking-wider mb-0.5"
-                  style={{ color: 'var(--ink-muted)' }}
+                  style={{ color: mutedInk }}
                 >
-                  NODE IDENTIFIER
+                  TASK NAME
                 </label>
                 <input
                   ref={nameInputRef}
@@ -2082,7 +3039,7 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                   type="text"
                   value={taskNameInput}
                   onChange={(e) => setTaskNameInput(e.target.value)}
-                  placeholder="ST-05: NEURAL COMPILER"
+                  placeholder="Task name..."
                   disabled={isMaxTasksReached}
                   required
                   className="w-full border px-2.5 py-1.5 text-xs font-mono outline-none disabled:opacity-50"
@@ -2099,9 +3056,9 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                   <label
                     htmlFor="task-start-input"
                     className="block font-mono text-[8px] font-semibold uppercase tracking-wider mb-0.5"
-                    style={{ color: 'var(--ink-muted)' }}
+                    style={{ color: mutedInk }}
                   >
-                    START (h)
+                    START TIME
                   </label>
                   <input
                     id="task-start-input"
@@ -2125,9 +3082,9 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                   <label
                     htmlFor="task-duration-input"
                     className="block font-mono text-[8px] font-semibold uppercase tracking-wider mb-0.5"
-                    style={{ color: 'var(--ink-muted)' }}
+                    style={{ color: mutedInk }}
                   >
-                    SPAN (h)
+                    DURATION
                   </label>
                   <input
                     id="task-duration-input"
@@ -2151,9 +3108,9 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                   <label
                     htmlFor="task-weight-input"
                     className="block font-mono text-[8px] font-semibold uppercase tracking-wider mb-0.5"
-                    style={{ color: 'var(--ink-muted)' }}
+                    style={{ color: mutedInk }}
                   >
-                    WEIGHT
+                    PRIORITY
                   </label>
                   <select
                     id="task-weight-input"
@@ -2177,18 +3134,18 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
               <button
                 type="submit"
                 disabled={isMaxTasksReached}
-                className="w-full py-1.5 border font-mono text-[10px] font-bold tracking-widest uppercase transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-2 border font-mono text-[10px] font-bold tracking-widest uppercase transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 style={{
-                  backgroundColor: isMaxTasksReached ? 'var(--bg-elevated)' : 'var(--bg-surface)',
-                  color: isMaxTasksReached ? 'var(--ink-muted)' : 'var(--ink-primary)',
-                  borderColor: 'var(--border-elevated)',
+                  backgroundColor: isMaxTasksReached ? 'var(--bg-elevated)' : accentBg,
+                  color: isMaxTasksReached ? mutedInk : accentFg,
+                  borderColor: isMaxTasksReached ? 'var(--border-elevated)' : accentBorder,
                 }}
               >
-                {isMaxTasksReached ? 'MAX 3 NODES LOCKED' : '+ DEPLOY NODE'}
+                {isMaxTasksReached ? 'MAX 3 CRITICAL LOCKED' : 'LOCK INTO DAY'}
               </button>
             </form>
 
-            {/* Module 03: Signal Trajectory Queue */}
+            {/* Module 03: Noise Bin (Parking Lot) */}
             <div
               className="border p-3"
               style={{
@@ -2201,104 +3158,116 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
                 style={{ borderColor: 'var(--border-elevated)' }}
               >
                 <span className="font-mono text-[10px] font-bold tracking-widest uppercase">
-                  03 // QUEUE
+                  NOISE BIN (PARKING LOT)
                 </span>
-                <span
-                  className="font-mono text-[9px] font-bold px-1.5 py-0.5 border tabular-nums"
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="font-mono text-[9px] font-bold px-1.5 py-0.5 border tabular-nums"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: mutedInk,
+                      borderColor: 'var(--border-elevated)',
+                    }}
+                  >
+                    {noiseBin.length} PARKED
+                  </span>
+                  {noiseBin.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearNoiseBin}
+                      className="font-mono text-[8px] uppercase px-1.5 py-0.5 border cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        color: mutedInk,
+                        borderColor: 'var(--border-hairline)',
+                      }}
+                    >
+                      CLEAR
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <form onSubmit={handleAddNoiseBin} className="flex gap-1.5 mb-2">
+                <input
+                  type="text"
+                  value={noiseBinInput}
+                  onChange={(e) => setNoiseBinInput(e.target.value)}
+                  placeholder="Park distraction..."
+                  className="flex-1 min-w-0 border px-2 py-1 text-xs font-mono outline-none"
                   style={{
                     backgroundColor: 'var(--bg-elevated)',
+                    color: 'var(--ink-primary)',
+                    borderColor: 'var(--border-elevated)',
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="px-2.5 py-1 border font-mono text-[9px] font-bold tracking-wider uppercase cursor-pointer shrink-0"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    color: 'var(--ink-primary)',
                     borderColor: 'var(--border-elevated)',
                   }}
                 >
-                  {telemetry.completedCount} / {MAX_SIGNAL_TASKS} LOCKED
-                </span>
-              </div>
+                  PARK
+                </button>
+              </form>
 
-              <div className="space-y-1.5 max-h-[210px] overflow-y-auto pr-1">
-                {tasks.length === 0 ? (
+              <div className="space-y-1.5 max-h-[180px] overflow-y-auto pr-1">
+                {noiseBin.length === 0 ? (
                   <div
-                    className="p-3 border text-center font-mono text-[10px]"
+                    className="p-3 border text-center font-mono text-[9px] uppercase tracking-wider"
                     style={{
                       backgroundColor: 'var(--bg-elevated)',
-                      color: 'var(--ink-muted)',
+                      color: mutedInk,
                       borderColor: 'var(--border-hairline)',
                     }}
                   >
-                    NO NODES (MAX {MAX_SIGNAL_TASKS})
+                    EMPTY — KEEP DISTRACTIONS OUT OF SIGNAL
                   </div>
                 ) : (
-                  tasks.map((task) => {
-                    const endHour = +Math.min(TOTAL_HOURS, task.start + task.duration).toFixed(1);
-                    return (
-                      <div
-                        key={task.id}
-                        draggable
-                        onDragStart={() => setDragQueueId(task.id)}
-                        onDragOver={(e) => {
-                          if (dragQueueId && dragQueueId !== task.id) e.preventDefault();
-                        }}
-                        onDrop={(e) => {
-                          if (dragQueueId && dragQueueId !== task.id) {
-                            e.preventDefault();
-                            commitTasksWithTop3Sync((prev) => {
-                              const fromIdx = prev.findIndex((t) => t.id === dragQueueId);
-                              const toIdx = prev.findIndex((t) => t.id === task.id);
-                              if (fromIdx === -1 || toIdx === -1) return prev;
-                              const next = [...prev];
-                              const [moved] = next.splice(fromIdx, 1);
-                              next.splice(toIdx, 0, moved);
-                              return next;
-                            });
-                            showToast('QUEUE REORDERED');
-                          }
-                          setDragQueueId(null);
-                        }}
-                        onDragEnd={() => setDragQueueId(null)}
-                        className={`flex items-center justify-between p-2 border transition-colors duration-200 cursor-grab active:cursor-grabbing ${
-                          dragQueueId === task.id ? 'opacity-50' : ''
-                        }`}
-                        style={{
-                          backgroundColor: task.completed ? 'var(--accent)' : 'var(--bg-elevated)',
-                          color: task.completed ? 'var(--accent-fg)' : 'var(--ink-primary)',
-                          borderColor: 'var(--border-elevated)',
-                        }}
-                      >
-                        <span className="font-mono text-[10px] mr-1.5 opacity-50 select-none" aria-hidden="true">⋮⋮</span>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleTask(task.id)}
-                          className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer text-left"
-                        >
-                          <span
-                            className="font-mono text-[10px] font-bold w-4 h-4 border flex items-center justify-center shrink-0"
+                  noiseBin.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 p-2 border"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        color: 'var(--ink-primary)',
+                        borderColor: 'var(--border-elevated)',
+                      }}
+                    >
+                      <span className="font-mono text-[10px] leading-snug break-words flex-1 min-w-0">
+                        {item.text}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {!isMaxTasksReached && (
+                          <button
+                            type="button"
+                            onClick={() => handlePromoteNoiseBin(item)}
+                            title="Promote to Critical Signal"
+                            className="px-1.5 py-0.5 font-mono text-[8px] font-bold border uppercase cursor-pointer"
                             style={{
                               backgroundColor: 'var(--bg-surface)',
-                              color: task.completed ? 'var(--ink-primary)' : 'transparent',
+                              color: 'var(--ink-primary)',
                               borderColor: 'var(--border-elevated)',
                             }}
                           >
-                            ✓
-                          </span>
-                          <div className="truncate">
-                            <div className="font-mono text-[10px] font-bold truncate">
-                              {task.code}: {task.name}
-                            </div>
-                            <div className="font-mono text-[9px] opacity-75 tabular-nums">
-                              {task.start}h → {endHour}h ({task.duration}h)
-                            </div>
-                          </div>
-                        </button>
+                            ↑ SIGNAL
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => handleRemoveTask(task.id)}
-                          title="Delete Node"
-                          className="ml-2 px-1.5 py-0.5 font-mono text-[10px] font-bold border border-transparent hover:border-current cursor-pointer"
+                          onClick={() => handleRemoveNoiseBin(item.id)}
+                          title="Delete item"
+                          className="px-1.5 py-0.5 font-mono text-[10px] font-bold border border-transparent hover:border-current cursor-pointer"
+                          style={{ color: mutedInk }}
                         >
                           ✕
                         </button>
                       </div>
-                    );
-                  })
+                    </div>
+                  ))
                 )}
               </div>
             </div>
@@ -2308,11 +3277,11 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
             className="mt-3 pt-2.5 border-t flex items-center justify-between font-mono text-[9px]"
             style={{
               borderColor: 'var(--border-elevated)',
-              color: 'var(--ink-muted)',
+              color: mutedInk,
             }}
           >
-            <span>SIGNAL PROTOCOL // 18H</span>
-            <span>MAX {MAX_SIGNAL_TASKS} NODES</span>
+            <span>TODAY&apos;S PROTOCOL // 18H</span>
+            <span>MAX {MAX_SIGNAL_TASKS} SIGNAL TASKS</span>
           </footer>
         </aside>
       </main>
@@ -2323,14 +3292,14 @@ export const SignalNoiseProtocol: React.FC<SignalNoiseProtocolProps> = ({
           <div
             className="border px-4 py-1.5 font-mono text-[10px] flex items-center gap-2 shadow-lg"
             style={{
-              backgroundColor: 'var(--accent)',
-              color: 'var(--accent-fg)',
-              borderColor: 'var(--accent)',
+              backgroundColor: isPaper ? '#18181B' : '#FAFAFA',
+              color: isPaper ? '#FAFAFA' : '#09090B',
+              borderColor: 'var(--border-elevated)',
             }}
           >
             <span
               className="w-1.5 h-1.5 inline-block"
-              style={{ backgroundColor: 'var(--accent-fg)' }}
+              style={{ backgroundColor: isPaper ? '#FAFAFA' : '#09090B' }}
             />
             <span>{toastMsg}</span>
           </div>

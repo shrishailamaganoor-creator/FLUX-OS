@@ -657,4 +657,23 @@ test('loadPersistedState guards subjects, revisionTopics, problemPages, and audi
   }
 });
 
+test('mergeNexoraStates preserves top3ByDate slots across today and tomorrow keys', () => {
+  const merged = mergeNexoraStates(
+    {
+      top3: { date: '2026-12-06', items: [{ text: 'Today A', done: true }, { text: '', done: false }, { text: '', done: false }] },
+      top3ByDate: {
+        '2026-12-06': [{ text: 'Today A', done: true }, { text: '', done: false }, { text: '', done: false }],
+      },
+    },
+    {
+      top3ByDate: {
+        '2026-12-07': [{ text: 'Tomorrow B', done: false }, { text: '', done: false }, { text: '', done: false }],
+      },
+    }
+  );
+
+  assert.equal(merged.top3ByDate['2026-12-06'][0].text, 'Today A');
+  assert.equal(merged.top3ByDate['2026-12-07'][0].text, 'Tomorrow B');
+});
+
 

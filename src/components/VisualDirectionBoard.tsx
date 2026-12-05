@@ -4,6 +4,8 @@ export const MOODBOARD_STORAGE_KEY = 'FLUX_VISUAL_DIRECTION_V1';
 export const MAX_IMAGE_DIMENSION = 960;
 export const JPEG_QUALITY_PRIMARY = 0.78;
 export const JPEG_QUALITY_FALLBACK = 0.55;
+export const MIN_CUSTOM_ASPECT = 0.35;
+export const MAX_CUSTOM_ASPECT = 3.2;
 
 export interface MoodboardItem {
   id: string;
@@ -17,6 +19,19 @@ export interface MoodboardItem {
   posX?: number;
   posY?: number;
   span?: 1 | 2;
+  customAspect?: number;
+}
+
+export function clampCustomAspect(aspect: number): number {
+  if (!Number.isFinite(aspect) || aspect <= 0) return 4 / 3;
+  return Math.max(MIN_CUSTOM_ASPECT, Math.min(MAX_CUSTOM_ASPECT, +aspect.toFixed(2)));
+}
+
+export function getEffectiveAspect(item: Pick<MoodboardItem, 'customAspect' | 'span'>): number {
+  if (typeof item.customAspect === 'number' && Number.isFinite(item.customAspect) && item.customAspect > 0) {
+    return clampCustomAspect(item.customAspect);
+  }
+  return item.span === 2 ? +(16 / 9).toFixed(2) : +(4 / 3).toFixed(2);
 }
 
 export interface VisualDirectionBoardProps {
@@ -86,6 +101,12 @@ export function parseMoodboardItems(raw: string | null | undefined): MoodboardIt
           ? Math.max(0, Math.min(100, Math.round(record.posY)))
           : undefined;
       const span: 2 | undefined = record.span === 2 ? 2 : undefined;
+      const customAspect =
+        typeof record.customAspect === 'number' &&
+        Number.isFinite(record.customAspect) &&
+        record.customAspect > 0
+          ? clampCustomAspect(record.customAspect)
+          : undefined;
       items.push({
         id: record.id,
         dataUrl: record.dataUrl,
@@ -98,6 +119,7 @@ export function parseMoodboardItems(raw: string | null | undefined): MoodboardIt
         ...(posX !== undefined ? { posX } : {}),
         ...(posY !== undefined ? { posY } : {}),
         ...(span ? { span } : {}),
+        ...(customAspect !== undefined ? { customAspect } : {}),
       });
     }
     return items;
@@ -135,7 +157,9 @@ export function removeMoodboardItem(
 export function updateMoodboardItem(
   items: readonly MoodboardItem[],
   id: string,
-  patch: Partial<Pick<MoodboardItem, 'fit' | 'scale' | 'posX' | 'posY' | 'span'>>
+  patch: Partial<Pick<MoodboardItem, 'fit' | 'scale' | 'posX' | 'posY' | 'span'>> & {
+    customAspect?: number | null;
+  }
 ): MoodboardItem[] {
   return items.map((item) => {
     if (item.id !== id) return item;
@@ -151,6 +175,12 @@ export function updateMoodboardItem(
       patch.posY !== undefined && Number.isFinite(patch.posY)
         ? Math.max(0, Math.min(100, Math.round(patch.posY)))
         : item.posY ?? 50;
+    const nextCustomAspect =
+      patch.customAspect === null
+        ? undefined
+        : patch.customAspect !== undefined && Number.isFinite(patch.customAspect)
+          ? clampCustomAspect(patch.customAspect)
+          : item.customAspect;
     return {
       ...item,
       fit: patch.fit ?? item.fit ?? 'cover',
@@ -158,6 +188,7 @@ export function updateMoodboardItem(
       posX: nextPosX,
       posY: nextPosY,
       span: patch.span ?? item.span ?? 1,
+      ...(nextCustomAspect !== undefined ? { customAspect: nextCustomAspect } : { customAspect: undefined }),
     };
   });
 }
@@ -280,16 +311,34 @@ async function compressImageFile(file: File, backdropHex: string): Promise<Encod
 
 export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ theme = 'obsidian' }) => {
   const isPaper = theme === 'paper';
+  const mutedInk = isPaper ? '#52514E' : '#A1A1AA';
   const [items, setItems] = useState<MoodboardItem[]>(() => loadMoodboardItems());
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [isZoomed, setIsZoomed] = useState(false);
   const [dragTileId, setDragTileId] = useState<string | null>(null);
+  const [resizingTileId, setResizingTileId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const errorTimerRef = useRef<number | null>(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const tileResizeRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    origW: number;
+    origH: number;
+    origSpan: 1 | 2;
+  } | null>(null);
+  const framePanRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    origPosX: number;
+    origPosY: number;
+  } | null>(null);
 
   const activeItem = useMemo(
     () => items.find((item) => item.id === activeId) ?? null,
@@ -317,10 +366,7 @@ export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ them
   }, []);
 
   useEffect(() => {
-    if (!activeItem) {
-      setIsZoomed(false);
-      return;
-    }
+    if (!activeItem) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -413,18 +459,75 @@ export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ them
   };
 
   const handleUpdateItem = useCallback(
-    (id: string, patch: Partial<Pick<MoodboardItem, 'fit' | 'scale' | 'posX' | 'posY' | 'span'>>) => {
-      const next = updateMoodboardItem(items, id, patch);
-      const saved = saveMoodboardItems(next);
-      if (saved.ok) {
-        setItems(next);
-        setStorageError(null);
-      } else {
-        showStorageError(saved.error ?? 'STORAGE FULL');
+    (
+      id: string,
+      patch: Partial<Pick<MoodboardItem, 'fit' | 'scale' | 'posX' | 'posY' | 'span'>> & {
+        customAspect?: number | null;
       }
+    ) => {
+      setItems((prev) => {
+        const next = updateMoodboardItem(prev, id, patch);
+        const saved = saveMoodboardItems(next);
+        if (!saved.ok) {
+          showStorageError(saved.error ?? 'STORAGE FULL');
+          return prev;
+        }
+        setStorageError(null);
+        return next;
+      });
     },
-    [items, showStorageError]
+    [showStorageError]
   );
+
+  // Global pointer handlers for free-ratio corner resize (board & modal) and crop frame pan
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const rz = tileResizeRef.current;
+      if (rz) {
+        const nextW = Math.max(80, rz.origW + (e.clientX - rz.startX));
+        const nextH = Math.max(60, rz.origH + (e.clientY - rz.startY));
+        const nextAspect = clampCustomAspect(nextW / nextH);
+        const baseColW = rz.origSpan === 2 ? rz.origW * 0.5 : rz.origW;
+        const nextSpan: 1 | 2 = nextW > baseColW * 1.45 ? 2 : 1;
+        setItems((prev) =>
+          updateMoodboardItem(prev, rz.id, {
+            customAspect: nextAspect,
+            span: nextSpan,
+          })
+        );
+      }
+
+      const pan = framePanRef.current;
+      if (pan) {
+        const dx = e.clientX - pan.startX;
+        const dy = e.clientY - pan.startY;
+        const nextX = Math.max(0, Math.min(100, Math.round(pan.origPosX - dx * 0.35)));
+        const nextY = Math.max(0, Math.min(100, Math.round(pan.origPosY - dy * 0.35)));
+        setItems((prev) => updateMoodboardItem(prev, pan.id, { posX: nextX, posY: nextY }));
+      }
+    };
+
+    const handlePointerUp = () => {
+      if (tileResizeRef.current || framePanRef.current) {
+        tileResizeRef.current = null;
+        framePanRef.current = null;
+        setResizingTileId(null);
+        const saved = saveMoodboardItems(itemsRef.current);
+        if (!saved.ok) {
+          showStorageError(saved.error ?? 'STORAGE FULL');
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [showStorageError]);
 
   const handleReorder = useCallback(
     (fromId: string, toId: string) => {
@@ -554,18 +657,25 @@ export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ them
             </span>
           </button>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 items-start">
             {items.map((item) => {
               const fit = item.fit ?? 'cover';
               const scale = item.scale ?? 1;
               const posX = item.posX ?? 50;
               const posY = item.posY ?? 50;
-              const spanClass = item.span === 2 ? 'col-span-2 aspect-[16/9]' : 'aspect-[4/3]';
+              const effectiveAspect = getEffectiveAspect(item);
+              const spanClass = item.span === 2 ? 'col-span-2' : '';
               return (
                 <div
                   key={item.id}
-                  draggable
-                  onDragStart={() => setDragTileId(item.id)}
+                  draggable={resizingTileId !== item.id}
+                  onDragStart={(e) => {
+                    if (resizingTileId === item.id) {
+                      e.preventDefault();
+                      return;
+                    }
+                    setDragTileId(item.id);
+                  }}
                   onDragOver={(e) => {
                     if (dragTileId && dragTileId !== item.id) e.preventDefault();
                   }}
@@ -582,14 +692,17 @@ export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ them
                     dragTileId === item.id ? 'opacity-50' : ''
                   }`}
                   style={{
+                    aspectRatio: String(effectiveAspect),
                     backgroundColor: 'var(--bg-elevated)',
-                    border: '1px solid var(--border-hairline)',
+                    border: `1px solid ${
+                      resizingTileId === item.id ? 'var(--ink-primary)' : 'var(--border-hairline)'
+                    }`,
                   }}
                 >
                   <button
                     type="button"
                     onClick={() => setActiveId(item.id)}
-                    aria-label={item.name ? `Adjust ${item.name}` : 'Adjust'}
+                    aria-label={item.name ? `Adjust ${item.name}` : 'Adjust image'}
                     className="block w-full h-full p-0 m-0 cursor-pointer focus:outline-none overflow-hidden"
                   >
                     <img
@@ -623,6 +736,42 @@ export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ them
                   >
                     ×
                   </button>
+                  <div
+                    role="slider"
+                    aria-label="Resize ratio"
+                    aria-valuemin={MIN_CUSTOM_ASPECT}
+                    aria-valuemax={MAX_CUSTOM_ASPECT}
+                    aria-valuenow={effectiveAspect}
+                    data-testid={`tile-resize-${item.id}`}
+                    title="Drag corner to freely adjust ratio & size"
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const tileEl = e.currentTarget.parentElement;
+                      const rect = tileEl?.getBoundingClientRect();
+                      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+                      setResizingTileId(item.id);
+                      tileResizeRef.current = {
+                        id: item.id,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origW: rect.width,
+                        origH: rect.height,
+                        origSpan: item.span === 2 ? 2 : 1,
+                      };
+                    }}
+                    style={{
+                      touchAction: 'none',
+                      backgroundColor: isPaper ? 'rgba(255,255,255,0.92)' : 'rgba(9,9,11,0.88)',
+                      color: 'var(--ink-primary)',
+                      borderTop: '1px solid var(--border-elevated)',
+                      borderLeft: '1px solid var(--border-elevated)',
+                    }}
+                    className="absolute bottom-0 right-0 w-5 h-5 flex items-center justify-center font-mono text-[10px] leading-none cursor-nwse-resize opacity-85 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity select-none"
+                  >
+                    ◢
+                  </div>
                 </div>
               );
             })}
@@ -630,196 +779,339 @@ export const VisualDirectionBoard: React.FC<VisualDirectionBoardProps> = ({ them
         )}
       </div>
 
-      {/* Fullscreen Lightbox Modal */}
-      {activeItem && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="View"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setActiveId(null);
-            }
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
-          style={{
-            backgroundColor: isPaper ? 'rgba(26, 25, 23, 0.72)' : 'rgba(9, 9, 11, 0.86)',
-          }}
-        >
+      {/* Adjust & Preview Modal */}
+      {activeItem && (() => {
+        const activeFit = activeItem.fit ?? 'cover';
+        const activeScale = activeItem.scale ?? 1;
+        const activePosX = activeItem.posX ?? 50;
+        const activePosY = activeItem.posY ?? 50;
+        const activeAspect = getEffectiveAspect(activeItem);
+        const nativeAspect = clampCustomAspect(activeItem.width / activeItem.height);
+
+        return (
           <div
-            className="relative flex flex-col w-full max-w-4xl max-h-[90vh] overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Adjust Visual Direction Reference"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setActiveId(null);
+              }
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
             style={{
-              backgroundColor: 'var(--bg-surface)',
-              border: '1px solid var(--border-elevated)',
+              backgroundColor: isPaper ? 'rgba(26, 25, 23, 0.72)' : 'rgba(9, 9, 11, 0.88)',
             }}
           >
-            {/* Top action bar */}
             <div
-              className="flex items-center justify-between gap-2 px-3 py-2"
-              style={{ borderBottom: '1px solid var(--border-hairline)' }}
-            >
-              <button
-                type="button"
-                onClick={() => setIsZoomed((z) => !z)}
-                className="font-mono text-[10px] tracking-[0.14em] uppercase px-2 py-1 cursor-pointer"
-                style={{
-                  backgroundColor: isZoomed ? 'var(--ink-primary)' : 'var(--bg-elevated)',
-                  color: isZoomed ? 'var(--bg-canvas)' : 'var(--ink-primary)',
-                  border: '1px solid var(--border-hairline)',
-                }}
-              >
-                View
-              </button>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleRemove(activeItem.id)}
-                  className="font-mono text-[10px] tracking-[0.14em] uppercase px-2.5 py-1 cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    color: 'var(--status-err)',
-                    border: '1px solid var(--border-hairline)',
-                  }}
-                >
-                  Remove
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveId(null)}
-                  className="font-mono text-[10px] tracking-[0.14em] uppercase px-2.5 py-1 cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--bg-elevated)',
-                    color: 'var(--ink-primary)',
-                    border: '1px solid var(--border-hairline)',
-                  }}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-
-            {/* Compact Image Adjustment Controls */}
-            <div
-              className="flex flex-wrap items-center gap-3 px-3 py-2 font-mono text-[10px]"
+              className="relative flex flex-col w-full max-w-4xl max-h-[92vh] overflow-hidden"
               style={{
-                backgroundColor: 'var(--bg-elevated)',
-                borderBottom: '1px solid var(--border-hairline)',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-elevated)',
               }}
             >
-              <button
-                type="button"
-                onClick={() =>
-                  handleUpdateItem(activeItem.id, {
-                    fit: (activeItem.fit ?? 'cover') === 'cover' ? 'contain' : 'cover',
-                  })
-                }
-                className="px-2 py-1 border uppercase cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--ink-primary)',
-                  borderColor: 'var(--border-elevated)',
-                }}
+              {/* Top action bar with prominent ← Back & Done */}
+              <div
+                className="flex items-center justify-between gap-2 px-3 py-2 shrink-0"
+                style={{ borderBottom: '1px solid var(--border-hairline)' }}
               >
-                {(activeItem.fit ?? 'cover').toUpperCase()}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  handleUpdateItem(activeItem.id, { span: activeItem.span === 2 ? 1 : 2 })
-                }
-                className="px-2 py-1 border uppercase cursor-pointer"
-                style={{
-                  backgroundColor: activeItem.span === 2 ? 'var(--accent)' : 'var(--bg-surface)',
-                  color: activeItem.span === 2 ? 'var(--accent-fg)' : 'var(--ink-primary)',
-                  borderColor: 'var(--border-elevated)',
-                }}
-              >
-                {activeItem.span === 2 ? '2X WIDE' : '1X TILE'}
-              </button>
-              <label className="flex items-center gap-1.5">
-                <span style={{ color: 'var(--ink-muted)' }}>ZOOM</span>
-                <input
-                  type="range"
-                  min={1}
-                  max={2.5}
-                  step={0.1}
-                  value={activeItem.scale ?? 1}
-                  onChange={(e) =>
-                    handleUpdateItem(activeItem.id, { scale: parseFloat(e.target.value) })
-                  }
-                  className="w-16 accent-current cursor-pointer"
-                />
-              </label>
-              <label className="flex items-center gap-1.5">
-                <span style={{ color: 'var(--ink-muted)' }}>X</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={activeItem.posX ?? 50}
-                  onChange={(e) =>
-                    handleUpdateItem(activeItem.id, { posX: parseInt(e.target.value, 10) })
-                  }
-                  className="w-14 accent-current cursor-pointer"
-                />
-              </label>
-              <label className="flex items-center gap-1.5">
-                <span style={{ color: 'var(--ink-muted)' }}>Y</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={activeItem.posY ?? 50}
-                  onChange={(e) =>
-                    handleUpdateItem(activeItem.id, { posY: parseInt(e.target.value, 10) })
-                  }
-                  className="w-14 accent-current cursor-pointer"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={() =>
-                  handleUpdateItem(activeItem.id, {
-                    fit: 'cover',
-                    scale: 1,
-                    posX: 50,
-                    posY: 50,
-                    span: 1,
-                  })
-                }
-                className="px-2 py-1 border uppercase cursor-pointer ml-auto"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--ink-muted)',
-                  borderColor: 'var(--border-hairline)',
-                }}
-              >
-                RESET
-              </button>
-            </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="visual-direction-back-btn"
+                    onClick={() => setActiveId(null)}
+                    className="font-mono text-[10px] font-bold tracking-[0.14em] uppercase px-2.5 py-1 cursor-pointer"
+                    style={{
+                      backgroundColor: isPaper ? '#18181B' : '#FAFAFA',
+                      color: isPaper ? '#FAFAFA' : '#09090B',
+                      border: '1px solid var(--border-elevated)',
+                    }}
+                  >
+                    ← Back
+                  </button>
+                  <span
+                    className="font-mono text-[10px] tracking-[0.12em] uppercase tabular-nums hidden sm:inline"
+                    style={{ color: mutedInk }}
+                  >
+                    {activeAspect.toFixed(2)}:1 · {activeFit.toUpperCase()} · {activeScale.toFixed(1)}x
+                  </span>
+                </div>
 
-            {/* Image viewport */}
-            <div
-              className="flex-1 min-h-0 flex items-center justify-center overflow-auto p-3"
-              style={{ backgroundColor: 'var(--bg-canvas)' }}
-            >
-              <img
-                src={activeItem.dataUrl}
-                alt={activeItem.name ?? 'REF'}
-                onClick={() => setIsZoomed((z) => !z)}
-                className={
-                  isZoomed
-                    ? 'max-w-none max-h-none cursor-zoom-out'
-                    : 'max-w-full max-h-[75vh] object-contain cursor-zoom-in'
-                }
-              />
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleRemove(activeItem.id)}
+                    className="font-mono text-[10px] tracking-[0.14em] uppercase px-2.5 py-1 cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: 'var(--status-err)',
+                      border: '1px solid var(--border-hairline)',
+                    }}
+                  >
+                    Remove
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveId(null)}
+                    className="font-mono text-[10px] tracking-[0.14em] uppercase px-2.5 py-1 cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: 'var(--ink-primary)',
+                      border: '1px solid var(--border-hairline)',
+                    }}
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+
+              {/* Free Aspect Ratio & Crop Adjustment Bar */}
+              <div
+                className="flex flex-wrap items-center gap-2 px-3 py-2 font-mono text-[10px] shrink-0"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  borderBottom: '1px solid var(--border-hairline)',
+                }}
+              >
+                <label className="flex items-center gap-1.5">
+                  <span style={{ color: mutedInk }}>RATIO</span>
+                  <input
+                    type="range"
+                    data-testid="visual-direction-ratio-slider"
+                    min={MIN_CUSTOM_ASPECT}
+                    max={MAX_CUSTOM_ASPECT}
+                    step={0.02}
+                    value={activeAspect}
+                    onChange={(e) =>
+                      handleUpdateItem(activeItem.id, {
+                        customAspect: parseFloat(e.target.value),
+                      })
+                    }
+                    className="w-24 accent-current cursor-pointer"
+                  />
+                  <span className="tabular-nums w-11">{activeAspect.toFixed(2)}</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleUpdateItem(activeItem.id, { customAspect: nativeAspect })
+                  }
+                  className="px-2 py-1 border uppercase cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--ink-primary)',
+                    borderColor: 'var(--border-elevated)',
+                  }}
+                >
+                  NATIVE
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleUpdateItem(activeItem.id, { customAspect: 1 })}
+                  className="px-2 py-1 border uppercase cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--ink-primary)',
+                    borderColor: 'var(--border-elevated)',
+                  }}
+                >
+                  1:1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleUpdateItem(activeItem.id, { customAspect: 1.78 })}
+                  className="px-2 py-1 border uppercase cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--ink-primary)',
+                    borderColor: 'var(--border-elevated)',
+                  }}
+                >
+                  16:9
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleUpdateItem(activeItem.id, { span: activeItem.span === 2 ? 1 : 2 })
+                  }
+                  className="px-2 py-1 border uppercase cursor-pointer"
+                  style={{
+                    backgroundColor:
+                      activeItem.span === 2 ? (isPaper ? '#18181B' : '#FAFAFA') : 'var(--bg-surface)',
+                    color:
+                      activeItem.span === 2 ? (isPaper ? '#FAFAFA' : '#09090B') : 'var(--ink-primary)',
+                    borderColor: 'var(--border-elevated)',
+                  }}
+                >
+                  {activeItem.span === 2 ? '2X WIDE' : '1X TILE'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleUpdateItem(activeItem.id, {
+                      fit: activeFit === 'cover' ? 'contain' : 'cover',
+                    })
+                  }
+                  className="px-2 py-1 border uppercase cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--ink-primary)',
+                    borderColor: 'var(--border-elevated)',
+                  }}
+                >
+                  {activeFit.toUpperCase()}
+                </button>
+
+                <label className="flex items-center gap-1">
+                  <span style={{ color: mutedInk }}>ZOOM</span>
+                  <input
+                    type="range"
+                    min={1}
+                    max={2.5}
+                    step={0.1}
+                    value={activeScale}
+                    onChange={(e) =>
+                      handleUpdateItem(activeItem.id, { scale: parseFloat(e.target.value) })
+                    }
+                    className="w-16 accent-current cursor-pointer"
+                  />
+                </label>
+                <label className="flex items-center gap-1">
+                  <span style={{ color: mutedInk }}>X</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={2}
+                    value={activePosX}
+                    onChange={(e) =>
+                      handleUpdateItem(activeItem.id, { posX: parseInt(e.target.value, 10) })
+                    }
+                    className="w-14 accent-current cursor-pointer"
+                  />
+                </label>
+                <label className="flex items-center gap-1">
+                  <span style={{ color: mutedInk }}>Y</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={2}
+                    value={activePosY}
+                    onChange={(e) =>
+                      handleUpdateItem(activeItem.id, { posY: parseInt(e.target.value, 10) })
+                    }
+                    className="w-14 accent-current cursor-pointer"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleUpdateItem(activeItem.id, {
+                      fit: 'cover',
+                      scale: 1,
+                      posX: 50,
+                      posY: 50,
+                      span: 1,
+                      customAspect: null,
+                    })
+                  }
+                  className="px-2 py-1 border uppercase cursor-pointer ml-auto"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    color: mutedInk,
+                    borderColor: 'var(--border-hairline)',
+                  }}
+                >
+                  RESET
+                </button>
+              </div>
+
+              {/* Live Framed Preview matching exact chosen ratio, zoom & pan */}
+              <div
+                className="flex-1 min-h-[260px] flex items-center justify-center overflow-auto p-4"
+                style={{ backgroundColor: 'var(--bg-canvas)' }}
+              >
+                <div
+                  data-testid="visual-direction-live-frame"
+                  onPointerDown={(e) => {
+                    if (e.button !== 0 && e.pointerType === 'mouse') return;
+                    e.preventDefault();
+                    framePanRef.current = {
+                      id: activeItem.id,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origPosX: activePosX,
+                      origPosY: activePosY,
+                    };
+                  }}
+                  style={{
+                    aspectRatio: String(activeAspect),
+                    width: activeAspect >= 1 ? 'min(100%, 640px)' : undefined,
+                    height: activeAspect < 1 ? 'min(62vh, 520px)' : undefined,
+                    maxWidth: '100%',
+                    maxHeight: '62vh',
+                    touchAction: 'none',
+                    backgroundColor: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-elevated)',
+                  }}
+                  className="relative overflow-hidden cursor-move select-none"
+                >
+                  <img
+                    src={activeItem.dataUrl}
+                    alt={activeItem.name ?? 'REF'}
+                    draggable={false}
+                    className={`w-full h-full block pointer-events-none ${
+                      activeFit === 'contain' ? 'object-contain' : 'object-cover'
+                    }`}
+                    style={{
+                      objectPosition: `${activePosX}% ${activePosY}%`,
+                      transform: activeScale !== 1 ? `scale(${activeScale})` : undefined,
+                      transformOrigin: `${activePosX}% ${activePosY}%`,
+                    }}
+                  />
+                  <div
+                    role="slider"
+                    aria-label="Drag corner to freely adjust aspect ratio"
+                    aria-valuemin={MIN_CUSTOM_ASPECT}
+                    aria-valuemax={MAX_CUSTOM_ASPECT}
+                    aria-valuenow={activeAspect}
+                    data-testid="modal-frame-resize"
+                    title="Drag to freely adjust ratio"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const frameEl = e.currentTarget.parentElement;
+                      const rect = frameEl?.getBoundingClientRect();
+                      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+                      tileResizeRef.current = {
+                        id: activeItem.id,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        origW: rect.width,
+                        origH: rect.height,
+                        origSpan: activeItem.span === 2 ? 2 : 1,
+                      };
+                    }}
+                    style={{
+                      touchAction: 'none',
+                      backgroundColor: isPaper ? '#18181B' : '#FAFAFA',
+                      color: isPaper ? '#FAFAFA' : '#09090B',
+                    }}
+                    className="absolute bottom-0 right-0 w-6 h-6 flex items-center justify-center font-mono text-xs cursor-nwse-resize"
+                  >
+                    ◢
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </section>
   );
 };
