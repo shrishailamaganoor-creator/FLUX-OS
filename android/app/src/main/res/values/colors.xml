@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="blockit_obsidian_bg">#09090B</color>
+    <color name="blockit_obsidian_panel">#111114</color>
+    <color name="blockit_obsidian_elevated">#18181B</color>
+    <color name="blockit_border_hairline">#27272A</color>
+    <color name="blockit_border_strong">#3F3F46</color>
+    <color name="blockit_ink_primary">#FAFAFA</color>
+    <color name="blockit_ink_secondary">#D4D4D8</color>
+    <color name="blockit_ink_muted">#A1A1AA</color>
+    <color name="blockit_danger">#EF4444</color>
+    <color name="blockit_danger_soft">#FCA5A5</color>
+    <color name="blockit_danger_border">#7F1D1D</color>
+    <color name="blockit_danger_bg">#1F0D0E</color>
+    <color name="blockit_warn">#F59E0B</color>
+    <color name="blockit_ok">#10B981</color>
+</resources>

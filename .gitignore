@@ -9,3 +9,6 @@ coverage/
 
 .playwright-cli/
 .aistudio/
+.hallmark/
+*.pdf
+android/local.properties

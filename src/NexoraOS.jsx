@@ -44,8 +44,25 @@ import { TaskCompletionTrends } from "./components/TaskCompletionTrends";
 import { MobileTabletNav } from "./components/MobileTabletNav";
 import { SignalNoiseProtocol } from "./components/SignalNoiseProtocol";
 import { VisualDirectionBoard } from "./components/VisualDirectionBoard";
+import { PixelRoomView } from "./components/PixelRoomView";
 import { InnovationWorkspace } from "./components/InnovationWorkspace";
 import fluxBus, { FLUX_EVENTS, FLUX_STATUSES, FLUX_STORAGE_KEYS, getTodayKey } from "./flux-bus.js";
+import BlockitBlocker, { isNativeBlockitPlatform } from "./plugins/BlockitBlocker";
+import {
+  BlockitAppBagsSection,
+  BlockitParachuteCard,
+  BlockitPermissionsBanner,
+  BlockitSchedulesSection,
+  SlideToStartControl
+} from "./components/BlockitControls";
+import {
+  buildNativeSchedulePayload,
+  formatCountdownDuration,
+  isStrictLockError,
+  normalizeBlockitBags,
+  normalizeBlockitSchedules,
+  resolveActiveBag
+} from "./utils/blockitState";
 
 const NexoraContext = createContext(null);
 
@@ -1309,10 +1326,16 @@ const NexoraContext = createContext(null);
         const {
           awardXP,
           blockitLocked,
+          blockitPermissions,
+          blockitStatus,
           data,
           focusLabel,
           focusMinutes,
+          isNativeAndroid,
           notify,
+          refreshBlockitPermissions,
+          requestBlockitPermission,
+          requestingPermissionKey,
           secondsLeft,
           setActiveTab,
           setBlockitLocked,
@@ -1321,7 +1344,8 @@ const NexoraContext = createContext(null);
           setProfileModal,
           setSecondsLeft,
           setTimerRunning,
-          setTodayHubTab,
+          startBlockitLock,
+          stopBlockitLock,
           telemetry,
           timerRunning,
           todayHubTab
@@ -1919,6 +1943,14 @@ const NexoraContext = createContext(null);
             </div>
 
             {/* Row 2: Expanded Focus Timer & Noise Cancellation (Side-by-Side) */}
+            <BlockitPermissionsBanner
+              permissions={blockitPermissions}
+              isNative={isNativeAndroid}
+              requestingKey={requestingPermissionKey}
+              onRequestPermission={requestBlockitPermission}
+              onRefresh={refreshBlockitPermissions}
+              compact
+            />
             <div className="arch-panel rounded-xl p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3" style={{ borderColor: 'var(--border-hairline)' }}>
                 <div className="flex items-center gap-2.5">
@@ -1932,16 +1964,28 @@ const NexoraContext = createContext(null);
                     type="button"
                     onClick={() => {
                       const next = !blockitLocked;
-                      setBlockitLocked(next);
                       playTactileClick(data.profile.soundEnabled, next ? 920 : 620, 14);
-                      notify(next ? 'Blockit Lock engaged' : 'Blockit Lock disengaged');
+                      if (next) {
+                        startBlockitLock({
+                          durationMinutes: focusMinutes,
+                          label: focusLabel.trim() || `${focusMinutes}M FOCUS`
+                        });
+                      } else {
+                        stopBlockitLock();
+                      }
                     }}
                     className={`px-3 py-1.5 rounded-lg text-[11px] font-mono inline-flex items-center gap-1.5 ${
                       blockitLocked ? 'arch-btn-primary' : 'arch-btn-ghost'
                     }`}
                   >
                     <Icon name="shield" size={13} />
-                    <span>{blockitLocked ? 'Blockit Locked' : 'Blockit Lock'}</span>
+                    <span>
+                      {blockitLocked
+                        ? blockitStatus?.isStrict
+                          ? 'Strict Locked'
+                          : 'Blockit Locked'
+                        : 'Blockit Lock'}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -2001,7 +2045,12 @@ const NexoraContext = createContext(null);
                         type="button"
                         onClick={() => {
                           playTactileClick(data.profile.soundEnabled, 740, 12);
-                          if (!timerRunning) setBlockitLocked(true);
+                          if (!timerRunning) {
+                            startBlockitLock({
+                              durationMinutes: focusMinutes,
+                              label: focusLabel.trim() || `${focusMinutes}M FOCUS`
+                            });
+                          }
                           setTimerRunning((r) => !r);
                         }}
                         className="arch-btn-primary px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
@@ -2030,7 +2079,8 @@ const NexoraContext = createContext(null);
               </div>
             </div>
 
-            {/* Row 3: Visual Direction Moodboard */}
+            {/* Row 3: Interactive 2D/3D Pixel Room & Visual Direction Moodboard */}
+            <PixelRoomView theme={data.profile.theme} focusRunning={timerRunning} onNavigateTab={setActiveTab} />
             <VisualDirectionBoard theme={data.profile.theme} />
               </>
             )}
@@ -7042,7 +7092,57 @@ const NexoraContext = createContext(null);
 
       // VIEW 20: FOCUS & BLOCKIT LOCK (Pomodoro Focus Engine + Blockit Lock + Deep-Work Quota)
       const FocusBlockitView = () => {
-        const { awardXP, blockitLocked, data, focusLabel, focusMinutes, notify, secondsLeft, setBlockitLocked, setData, setFocusLabel, setFocusMinutes, setSecondsLeft, setTimerRunning, timerRunning } = useContext(NexoraContext);
+        const {
+          awardXP,
+          blockitLocked,
+          blockitNowMillis,
+          blockitPermissions,
+          blockitStatus,
+          data,
+          focusLabel,
+          focusMinutes,
+          installedApps,
+          isNativeAndroid,
+          loadingInstalledApps,
+          notify,
+          refreshBlockitPermissions,
+          refreshInstalledApps,
+          requestBlockitPermission,
+          requestingPermissionKey,
+          saveBlockitSchedules,
+          secondsLeft,
+          setBlockitLocked,
+          setData,
+          setFocusLabel,
+          setFocusMinutes,
+          setSecondsLeft,
+          setTimerRunning,
+          startBlockitLock,
+          stopBlockitLock,
+          timerRunning,
+          updateBlockitBags,
+          useBlockitParachute
+        } = useContext(NexoraContext);
+
+        const blockitBags = useMemo(
+          () => normalizeBlockitBags(data.blockitBags),
+          [data.blockitBags]
+        );
+        const activeBag = useMemo(
+          () => resolveActiveBag(blockitBags, data.activeBlockitBagId),
+          [blockitBags, data.activeBlockitBagId]
+        );
+        const blockitSchedules = useMemo(
+          () => normalizeBlockitSchedules(data.blockitSchedules),
+          [data.blockitSchedules]
+        );
+        const isStrictConfigLocked = Boolean(
+          blockitStatus?.isEnforcementActive && blockitStatus?.isStrict
+        );
+        const liveRemainingMs =
+          blockitStatus?.isEnforcementActive && blockitStatus?.endTimeMillis > blockitNowMillis
+            ? blockitStatus.endTimeMillis - blockitNowMillis
+            : 0;
 
         const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         const today = new Date();
@@ -7163,18 +7263,38 @@ const NexoraContext = createContext(null);
                 type="button"
                 onClick={() => {
                   const next = !blockitLocked;
-                  setBlockitLocked(next);
                   playTactileClick(data.profile.soundEnabled, next ? 920 : 620, 14);
-                  notify(next ? 'Blockit Lock engaged' : 'Blockit Lock disengaged');
+                  if (next) {
+                    startBlockitLock({
+                      durationMinutes: focusMinutes,
+                      label: focusLabel.trim() || `${focusMinutes}M FOCUS`
+                    });
+                  } else {
+                    stopBlockitLock();
+                  }
                 }}
                 className={`px-3.5 py-2 rounded-lg text-xs font-mono inline-flex items-center gap-2 ${
                   blockitLocked ? 'arch-btn-primary' : 'arch-btn-ghost'
                 }`}
               >
                 <Icon name="shield" size={14} />
-                <span>{blockitLocked ? 'BLOCKIT LOCK: ENGAGED' : 'ENGAGE BLOCKIT LOCK'}</span>
+                <span>
+                  {blockitLocked
+                    ? blockitStatus?.isStrict
+                      ? 'STRICT LOCK: ACTIVE'
+                      : 'BLOCKIT LOCK: ENGAGED'
+                    : 'ENGAGE BLOCKIT LOCK'}
+                </span>
               </button>
             </div>
+
+            <BlockitPermissionsBanner
+              permissions={blockitPermissions}
+              isNative={isNativeAndroid}
+              requestingKey={requestingPermissionKey}
+              onRequestPermission={requestBlockitPermission}
+              onRefresh={refreshBlockitPermissions}
+            />
 
             <FluxStatusBar source="focus" />
 
@@ -7270,72 +7390,185 @@ const NexoraContext = createContext(null);
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTactileClick(data.profile.soundEnabled, 740, 12);
-                      if (!timerRunning) setBlockitLocked(true);
-                      setTimerRunning((r) => !r);
-                    }}
-                    className="arch-btn-primary py-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Icon name={timerRunning ? 'pause' : 'play'} size={14} />
-                    <span>{timerRunning ? 'Pause Block' : 'Start Block & Lock'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTimerRunning(false);
-                      setSecondsLeft(focusMinutes * 60);
-                    }}
-                    className="arch-btn-ghost py-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Icon name="reset" size={14} />
-                    <span>Reset</span>
-                  </button>
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 font-mono text-[11px] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(data.blockitStrict)}
+                        disabled={isStrictConfigLocked}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setData((prev) => ({ ...prev, blockitStrict: checked }));
+                        }}
+                        className="w-3.5 h-3.5"
+                      />
+                      <span style={{ color: data.blockitStrict ? 'var(--status-err)' : 'var(--ink-secondary)' }}>
+                        STRICT MODE ({data.blockitStrict ? 'ON' : 'OFF'})
+                      </span>
+                    </label>
+                    <span className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
+                      BAG: {activeBag.name} ({activeBag.packages.length})
+                    </span>
+                  </div>
+
+                  {!timerRunning ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex-1 min-w-[200px]">
+                        <SlideToStartControl
+                          label="SLIDE TO START"
+                          onTrigger={() => {
+                            playTactileClick(data.profile.soundEnabled, 740, 12);
+                            startBlockitLock({
+                              durationMinutes: focusMinutes,
+                              label: focusLabel.trim() || `${focusMinutes}M FOCUS`
+                            });
+                            setTimerRunning(true);
+                          }}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimerRunning(false);
+                          setSecondsLeft(focusMinutes * 60);
+                        }}
+                        className="arch-btn-ghost px-3 h-11 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Icon name="reset" size={14} />
+                        <span>Reset</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTactileClick(data.profile.soundEnabled, 740, 12);
+                          setTimerRunning(false);
+                        }}
+                        className="arch-btn-primary py-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Icon name="pause" size={14} />
+                        <span>Pause Timer</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimerRunning(false);
+                          setSecondsLeft(focusMinutes * 60);
+                        }}
+                        className="arch-btn-ghost py-2.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Icon name="reset" size={14} />
+                        <span>Reset</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
               <div className="lg:col-span-5 arch-panel rounded-xl p-5 flex flex-col justify-between space-y-4">
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
                       BLOCKIT LOCK
                     </span>
                     <span
                       className="font-mono text-[10px] px-2 py-0.5 rounded border"
                       style={{
-                        color: blockitLocked ? 'var(--status-ok)' : 'var(--ink-muted)',
-                        borderColor: blockitLocked ? 'var(--status-ok)' : 'var(--border-elevated)'
+                        color: blockitLocked
+                          ? blockitStatus?.isStrict
+                            ? 'var(--status-err)'
+                            : 'var(--status-ok)'
+                          : 'var(--ink-muted)',
+                        borderColor: blockitLocked
+                          ? blockitStatus?.isStrict
+                            ? 'var(--status-err)'
+                            : 'var(--status-ok)'
+                          : 'var(--border-elevated)'
                       }}
                     >
-                      {blockitLocked ? 'LOCKED' : 'OPEN'}
+                      {blockitLocked
+                        ? blockitStatus?.isStrict
+                          ? 'STRICT'
+                          : blockitStatus?.isScheduleActive
+                            ? 'SCHEDULE'
+                            : 'LOCKED'
+                        : 'OPEN'}
                     </span>
+                  </div>
+
+                  {/* Quick Lock Presets */}
+                  <div className="space-y-1.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
+                      QUICK LOCK
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[15, 25, 60, 0].map((mins) => (
+                        <button
+                          key={mins}
+                          type="button"
+                          onClick={() => {
+                            playTactileClick(data.profile.soundEnabled, 880, 12);
+                            startBlockitLock({
+                              durationMinutes: mins,
+                              label: mins > 0 ? `QUICK ${mins}M` : 'QUICK LOCK'
+                            });
+                          }}
+                          className="arch-btn-ghost py-1.5 rounded-md font-mono text-[11px] tabular-nums"
+                        >
+                          {mins > 0 ? `${mins}m` : 'IND'}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   {blockitLocked && (
                     <div
-                      className="p-3 rounded-lg border flex items-center justify-between gap-2"
+                      className="p-3 rounded-lg border space-y-2"
                       style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--accent-border)' }}
                     >
-                      <span className="font-mono text-[11px]" style={{ color: 'var(--ink-primary)' }}>
-                        {blockitSites.length} blocked
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono text-[11px] font-semibold truncate" style={{ color: 'var(--ink-primary)' }}>
+                            {blockitStatus?.activeSourceLabel || 'FOCUS SESSION'}
+                          </div>
+                          <div className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                            {liveRemainingMs > 0 ? formatCountdownDuration(liveRemainingMs) : 'INDEFINITE'} &bull;{' '}
+                            {(blockitStatus?.allowedPackages || activeBag.packages).length} ALLOWED
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => stopBlockitLock()}
+                          className="arch-btn-ghost px-2.5 py-1 rounded text-[10px] font-mono"
+                        >
+                          Unlock
+                        </button>
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
                           playTactileClick(data.profile.soundEnabled, 920, 12);
                           awardXP(5, 'Resisted distraction under Blockit Lock');
                         }}
-                        className="arch-btn-ghost px-2 py-1 rounded text-[10px] font-mono shrink-0"
+                        className="w-full arch-btn-ghost px-2 py-1 rounded text-[10px] font-mono"
                       >
                         Resisted (+5 XP)
                       </button>
                     </div>
                   )}
 
-                  <form onSubmit={addBlockitSite} className="flex gap-1.5">
+                  {blockitStatus && (
+                    <BlockitParachuteCard
+                      status={blockitStatus}
+                      nowMillis={blockitNowMillis}
+                      onUseParachute={useBlockitParachute}
+                    />
+                  )}
+
+                  <form onSubmit={addBlockitSite} className="flex gap-1.5 pt-2 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
                     <input
                       value={blockitInput}
                       onChange={(e) => setBlockitInput(e.target.value)}
@@ -7347,7 +7580,7 @@ const NexoraContext = createContext(null);
                     </button>
                   </form>
 
-                  <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                     {blockitSites.map((site) => (
                       <span
                         key={site}
@@ -7369,6 +7602,25 @@ const NexoraContext = createContext(null);
                 </div>
               </div>
             </div>
+
+            <BlockitAppBagsSection
+              bags={blockitBags}
+              activeBagId={activeBag.id}
+              installedApps={installedApps}
+              loadingApps={loadingInstalledApps}
+              isNative={isNativeAndroid}
+              isStrictLocked={isStrictConfigLocked}
+              onSelectBag={(bagId) => updateBlockitBags(blockitBags, bagId)}
+              onUpdateBags={updateBlockitBags}
+              onRefreshApps={refreshInstalledApps}
+            />
+
+            <BlockitSchedulesSection
+              schedules={blockitSchedules}
+              bags={blockitBags}
+              isStrictLocked={isStrictConfigLocked}
+              onSaveSchedules={saveBlockitSchedules}
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               <div className="lg:col-span-12 arch-panel rounded-xl p-5 space-y-4">
@@ -8457,7 +8709,27 @@ const NexoraContext = createContext(null);
       const [secondsLeft, setSecondsLeft] = useState(25 * 60);
       const [timerRunning, setTimerRunning] = useState(false);
       const [focusLabel, setFocusLabel] = useState('');
-      const [blockitLocked, setBlockitLocked] = useState(false);
+      const isNativeAndroid = useMemo(() => isNativeBlockitPlatform(), []);
+      const [blockitStatus, setBlockitStatus] = useState(() => ({
+        isActive: false,
+        isScheduleActive: false,
+        isEnforcementActive: false,
+        isStrict: false,
+        endTimeMillis: 0,
+        remainingMillis: 0,
+        activeSourceLabel: 'STANDBY',
+        allowedPackages: [],
+        parachuteCount: typeof data.blockitParachutes === 'number' ? data.blockitParachutes : 3,
+        cooldownUntilMillis: 0,
+        remainingCooldownMillis: 0,
+        schedulesJson: '[]'
+      }));
+      const blockitLocked = Boolean(blockitStatus.isEnforcementActive);
+      const [blockitPermissions, setBlockitPermissions] = useState(null);
+      const [requestingPermissionKey, setRequestingPermissionKey] = useState(null);
+      const [installedApps, setInstalledApps] = useState([]);
+      const [loadingInstalledApps, setLoadingInstalledApps] = useState(false);
+      const [blockitNowMillis, setBlockitNowMillis] = useState(() => Date.now());
       const notify = useCallback((msg, status = 'ok') => {
         setToast({ msg, status, id: Date.now() });
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -8693,6 +8965,281 @@ const NexoraContext = createContext(null);
         }
       }, [data.tasks, data.profile.gamificationEnabled, notify]);
 
+      const refreshBlockitPermissions = useCallback(async () => {
+        try {
+          const perms = await BlockitBlocker.checkPermissions();
+          setBlockitPermissions(perms);
+          return perms;
+        } catch {
+          return null;
+        }
+      }, []);
+
+      const requestBlockitPermission = useCallback(
+        async (permission) => {
+          setRequestingPermissionKey(permission);
+          try {
+            const updated = await BlockitBlocker.requestPermission({ permission });
+            setBlockitPermissions(updated);
+          } catch (err) {
+            notify(err?.message || 'Unable to open Android permission settings', 'err');
+          } finally {
+            setRequestingPermissionKey(null);
+          }
+        },
+        [notify]
+      );
+
+      const refreshInstalledApps = useCallback(async () => {
+        setLoadingInstalledApps(true);
+        try {
+          const res = await BlockitBlocker.getInstalledApps();
+          setInstalledApps(Array.isArray(res?.apps) ? res.apps : []);
+        } catch {
+          setInstalledApps([]);
+        } finally {
+          setLoadingInstalledApps(false);
+        }
+      }, []);
+
+      const startBlockitLock = useCallback(
+        async ({ durationMinutes = focusMinutes, label = '', isStrictOverride } = {}) => {
+          try {
+            const bags = normalizeBlockitBags(data.blockitBags);
+            const activeBag = resolveActiveBag(bags, data.activeBlockitBagId);
+            const isStrict =
+              typeof isStrictOverride === 'boolean' ? isStrictOverride : Boolean(data.blockitStrict);
+            const endTimeMillis =
+              durationMinutes && durationMinutes > 0
+                ? Date.now() + Math.round(durationMinutes * 60_000)
+                : 0;
+            const status = await BlockitBlocker.startLock({
+              endTimeMillis,
+              durationMinutes,
+              allowedPackages: activeBag.packages,
+              isStrict,
+              parachuteCount: typeof data.blockitParachutes === 'number' ? data.blockitParachutes : 3,
+              label: label || focusLabel.trim() || 'FOCUS SESSION'
+            });
+            setBlockitStatus(status);
+            setBlockitNowMillis(Date.now());
+            notify(isStrict ? 'Strict Blockit Lock engaged' : 'Blockit Lock engaged');
+            return status;
+          } catch (err) {
+            notify(err?.message || 'Could not start Blockit Lock', 'err');
+            return null;
+          }
+        },
+        [
+          data.activeBlockitBagId,
+          data.blockitBags,
+          data.blockitParachutes,
+          data.blockitStrict,
+          focusLabel,
+          focusMinutes,
+          notify
+        ]
+      );
+
+      const stopBlockitLock = useCallback(async () => {
+        try {
+          const status = await BlockitBlocker.stopLock();
+          setBlockitStatus(status);
+          notify('Blockit Lock disengaged');
+          return status;
+        } catch (err) {
+          if (isStrictLockError(err)) {
+            notify('Strict lock is active. Use Emergency Parachute or wait for timer.', 'err');
+          } else {
+            notify(err?.message || 'Could not stop Blockit Lock', 'err');
+          }
+          try {
+            const refreshed = await BlockitBlocker.getStatus();
+            setBlockitStatus(refreshed);
+          } catch {}
+          return null;
+        }
+      }, [notify]);
+
+      const useBlockitParachute = useCallback(async () => {
+        try {
+          const result = await BlockitBlocker.useParachute();
+          setData((prev) => ({
+            ...prev,
+            blockitParachutes: result.parachuteCount
+          }));
+          const refreshed = await BlockitBlocker.getStatus();
+          setBlockitStatus(refreshed);
+          setBlockitNowMillis(Date.now());
+          if (result.unlocked) {
+            notify('Emergency Parachute unlocked');
+          } else {
+            notify('60s Emergency Parachute cooldown started');
+          }
+          return result;
+        } catch (err) {
+          notify(err?.message || 'Emergency Parachute failed', 'err');
+          return null;
+        }
+      }, [notify]);
+
+      const updateBlockitBags = useCallback(
+        async (nextBags, nextActiveBagId) => {
+          const normalized = normalizeBlockitBags(nextBags);
+          const resolvedActive = resolveActiveBag(normalized, nextActiveBagId ?? data.activeBlockitBagId);
+          setData((prev) => ({
+            ...prev,
+            blockitBags: normalized,
+            activeBlockitBagId: resolvedActive.id
+          }));
+          try {
+            const status = await BlockitBlocker.updateConfig({
+              allowedPackages: resolvedActive.packages
+            });
+            setBlockitStatus(status);
+          } catch (err) {
+            if (isStrictLockError(err)) {
+              notify('Cannot change allowed apps during Strict Lock', 'err');
+            }
+          }
+        },
+        [data.activeBlockitBagId, notify]
+      );
+
+      const saveBlockitSchedules = useCallback(
+        async (nextSchedules) => {
+          const normalized = normalizeBlockitSchedules(nextSchedules);
+          const bags = normalizeBlockitBags(data.blockitBags);
+          const payload = buildNativeSchedulePayload(normalized, bags);
+          try {
+            await BlockitBlocker.setSchedules({ schedules: payload });
+            setData((prev) => ({
+              ...prev,
+              blockitSchedules: normalized
+            }));
+            const refreshed = await BlockitBlocker.getStatus();
+            setBlockitStatus(refreshed);
+            notify('Keep Me Out schedules synced');
+          } catch (err) {
+            if (isStrictLockError(err)) {
+              notify('Cannot modify schedules while Strict Lock is active', 'err');
+            } else {
+              notify(err?.message || 'Could not sync Keep Me Out schedules', 'err');
+            }
+          }
+        },
+        [data.blockitBags, notify]
+      );
+
+      const setBlockitLocked = useCallback(
+        (next) => {
+          if (next) {
+            void startBlockitLock({
+              durationMinutes: focusMinutes,
+              label: focusLabel.trim() || `${focusMinutes}M FOCUS`
+            });
+          } else {
+            void stopBlockitLock();
+          }
+        },
+        [focusLabel, focusMinutes, startBlockitLock, stopBlockitLock]
+      );
+
+      useEffect(() => {
+        let active = true;
+        let listenerHandle = null;
+
+        const hydrateBlockit = async () => {
+          try {
+            const [status, schedRes] = await Promise.all([
+              BlockitBlocker.getStatus(),
+              BlockitBlocker.getSchedules()
+            ]);
+            if (!active) return;
+            setBlockitStatus(status);
+            setBlockitNowMillis(Date.now());
+            setData((prev) => {
+              const localSchedules = normalizeBlockitSchedules(prev.blockitSchedules);
+              const nativeSchedules = normalizeBlockitSchedules(schedRes?.schedules);
+              const nextSchedules =
+                localSchedules.length === 0 && nativeSchedules.length > 0
+                  ? nativeSchedules
+                  : prev.blockitSchedules;
+              if (
+                prev.blockitParachutes === status.parachuteCount &&
+                nextSchedules === prev.blockitSchedules
+              ) {
+                return prev;
+              }
+              return {
+                ...prev,
+                blockitParachutes: status.parachuteCount,
+                blockitSchedules: nextSchedules
+              };
+            });
+            const localSchedules = normalizeBlockitSchedules(data.blockitSchedules);
+            const nativeSchedules = normalizeBlockitSchedules(schedRes?.schedules);
+            if (localSchedules.length > 0 && nativeSchedules.length === 0) {
+              const payload = buildNativeSchedulePayload(localSchedules, normalizeBlockitBags(data.blockitBags));
+              await BlockitBlocker.setSchedules({ schedules: payload }).catch(() => {});
+            }
+          } catch {
+            // Ignore plugin hydration failure outside native runtime
+          }
+        };
+
+        void hydrateBlockit();
+        void refreshBlockitPermissions();
+        void refreshInstalledApps();
+
+        BlockitBlocker.addListener('lockStateChanged', (nextStatus) => {
+          if (!active) return;
+          setBlockitStatus(nextStatus);
+          setBlockitNowMillis(Date.now());
+        })
+          .then((handle) => {
+            if (!active) {
+              void handle.remove();
+            } else {
+              listenerHandle = handle;
+            }
+          })
+          .catch(() => {});
+
+        const handleResume = () => {
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+          void refreshBlockitPermissions();
+          BlockitBlocker.getStatus()
+            .then((nextStatus) => {
+              if (active) {
+                setBlockitStatus(nextStatus);
+                setBlockitNowMillis(Date.now());
+              }
+            })
+            .catch(() => {});
+        };
+
+        window.addEventListener('focus', handleResume);
+        document.addEventListener('visibilitychange', handleResume);
+
+        return () => {
+          active = false;
+          window.removeEventListener('focus', handleResume);
+          document.removeEventListener('visibilitychange', handleResume);
+          if (listenerHandle) {
+            void listenerHandle.remove();
+          }
+        };
+      }, [refreshBlockitPermissions, refreshInstalledApps]);
+
+      useEffect(() => {
+        if (!blockitStatus.isEnforcementActive && blockitStatus.cooldownUntilMillis <= 0) return;
+        const id = window.setInterval(() => {
+          setBlockitNowMillis(Date.now());
+        }, 1000);
+        return () => window.clearInterval(id);
+      }, [blockitStatus.isEnforcementActive, blockitStatus.cooldownUntilMillis]);
+
       useEffect(() => {
         if (!timerRunning) return;
         if (secondsLeft <= 0) {
@@ -8717,13 +9264,35 @@ const NexoraContext = createContext(null);
             blockitLocked
           });
           awardXP(50, `Completed ${focusMinutes}m Focus Block`);
+          if (blockitStatus.isActive) {
+            if (!blockitStatus.isStrict) {
+              void stopBlockitLock();
+            } else {
+              window.setTimeout(() => {
+                BlockitBlocker.getStatus()
+                  .then((nextStatus) => setBlockitStatus(nextStatus))
+                  .catch(() => {});
+              }, 500);
+            }
+          }
           return;
         }
         const timerId = setTimeout(() => {
           setSecondsLeft((prev) => prev - 1);
         }, 1000);
         return () => clearTimeout(timerId);
-      }, [timerRunning, secondsLeft, focusMinutes, focusLabel, blockitLocked, data.profile.soundEnabled, awardXP]);
+      }, [
+        timerRunning,
+        secondsLeft,
+        focusMinutes,
+        focusLabel,
+        blockitLocked,
+        blockitStatus.isActive,
+        blockitStatus.isStrict,
+        stopBlockitLock,
+        data.profile.soundEnabled,
+        awardXP
+      ]);
 
       // Navigation definitions (Today + Executive Lab, Dayflow, Academy, Missions, Focus & Blockit Lock, Innovation Canvas, Life Wheel & Weeks)
       const navItems = useMemo(() => [
@@ -8900,6 +9469,21 @@ const NexoraContext = createContext(null);
         todayHubTab,
         blockitLocked,
         setBlockitLocked,
+        blockitStatus,
+        blockitPermissions,
+        requestingPermissionKey,
+        installedApps,
+        loadingInstalledApps,
+        isNativeAndroid,
+        blockitNowMillis,
+        refreshBlockitPermissions,
+        requestBlockitPermission,
+        refreshInstalledApps,
+        startBlockitLock,
+        stopBlockitLock,
+        useBlockitParachute,
+        updateBlockitBags,
+        saveBlockitSchedules,
         setTimerRunning,
         telemetry,
         timerRunning
@@ -9027,6 +9611,7 @@ const NexoraContext = createContext(null);
                 setFocusMinutes(mins);
                 setSecondsLeft(mins * 60);
                 setTimerRunning(true);
+                void startBlockitLock({ durationMinutes: mins, label: `${mins}M FOCUS` });
                 setActiveTab('focus');
                 notify(`Started ${mins}m Focus Session`);
               }}
@@ -9441,6 +10026,9 @@ const NexoraContext = createContext(null);
                         localStorage.removeItem('NEXORA_SIDEBAR_HIDDEN_V1');
                         localStorage.removeItem('FLUX_QUICK_SCRATCHPAD_V1');
                         localStorage.removeItem('FLUX_LIVE_NOTEPAD_V1');
+                        localStorage.removeItem('BLOCKIT_WEB_FALLBACK_V1');
+                        void BlockitBlocker.setSchedules({ schedules: [] }).catch(() => {});
+                        void BlockitBlocker.stopLock().catch(() => {});
                         fluxBus.resetAll();
                         await clearMediaIDB();
                         setData(EMPTY_STATE);

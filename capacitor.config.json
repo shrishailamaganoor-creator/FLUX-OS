@@ -1,0 +1,8 @@
+{
+  "appId": "com.fluxos.blockit",
+  "appName": "Blockit",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

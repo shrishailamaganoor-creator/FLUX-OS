@@ -61,6 +61,11 @@ export const EMPTY_STATE = {
   distractionLog: [] as any[],
   shutdownDays: {} as Record<string, any>,
   focusGoalHrs: 10,
+  blockitBags: [] as any[],
+  activeBlockitBagId: '',
+  blockitStrict: false,
+  blockitParachutes: 3,
+  blockitSchedules: [] as any[],
   arcadeScores: {
     roverNodes: 0,
     snakeHigh: 0,
@@ -733,6 +738,14 @@ export function loadPersistedState() {
       distractionLog: parsed.distractionLog || [],
       shutdownDays: parsed.shutdownDays || {},
       focusGoalHrs: parsed.focusGoalHrs !== undefined ? parsed.focusGoalHrs : 10,
+      blockitBags: Array.isArray(parsed.blockitBags) ? parsed.blockitBags : [],
+      activeBlockitBagId: typeof parsed.activeBlockitBagId === 'string' ? parsed.activeBlockitBagId : '',
+      blockitStrict: Boolean(parsed.blockitStrict),
+      blockitParachutes:
+        typeof parsed.blockitParachutes === 'number' && Number.isFinite(parsed.blockitParachutes)
+          ? Math.max(0, Math.floor(parsed.blockitParachutes))
+          : 3,
+      blockitSchedules: Array.isArray(parsed.blockitSchedules) ? parsed.blockitSchedules : [],
       feynmanNotes: parsed.feynmanNotes || [],
       recallQs: parsed.recallQs || [],
       lifeWheel: parsed.lifeWheel || [],
