@@ -49,6 +49,7 @@ import { InnovationWorkspace } from "./components/InnovationWorkspace";
 import fluxBus, { FLUX_EVENTS, FLUX_STATUSES, FLUX_STORAGE_KEYS, getTodayKey } from "./flux-bus.js";
 import BlockitBlocker, { isNativeBlockitPlatform } from "./plugins/BlockitBlocker";
 import {
+  BlockitAllowedAppsLauncher,
   BlockitAppBagsSection,
   BlockitParachuteCard,
   BlockitPermissionsBanner,
@@ -1352,8 +1353,10 @@ const NexoraContext = createContext(null);
         } = useContext(NexoraContext);
         const [newHabitName, setNewHabitName] = useState('');
 
-        const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+        const timerHrs = Math.floor(secondsLeft / 3600);
+        const mm = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, '0');
         const ss = String(secondsLeft % 60).padStart(2, '0');
+        const formattedClock = timerHrs > 0 ? `${String(timerHrs).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
 
         const todayDate = new Date();
         const tomorrowDate = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate() + 1);
@@ -7200,9 +7203,31 @@ const NexoraContext = createContext(null);
         };
 
         const [blockitInput, setBlockitInput] = useState('');
+        const [focusMode, setFocusMode] = useState('quick'); // 'quick' | 'pomodoro'
         const blockitSites = Array.isArray(data.blockitSites) && data.blockitSites.length > 0
           ? data.blockitSites
           : ['youtube.com', 'instagram.com', 'x.com', 'reddit.com'];
+
+        const customHours = Math.floor(Math.max(1, focusMinutes) / 60);
+        const customMins = Math.max(1, focusMinutes) % 60;
+        const applyCustomDuration = (nextHours, nextMins) => {
+          const h = Math.max(0, Math.min(12, Math.floor(Number(nextHours) || 0)));
+          const m = Math.max(0, Math.min(59, Math.floor(Number(nextMins) || 0)));
+          const total = Math.max(1, Math.min(720, h * 60 + m));
+          setTimerRunning(false);
+          setFocusMinutes(total);
+          setSecondsLeft(total * 60);
+        };
+        const launchAllowedApp = async (packageName) => {
+          try {
+            const res = await BlockitBlocker.launchApp({ packageName });
+            if (!res?.launched) {
+              notify(`Launch "${packageName}" is available on Android device`, 'info');
+            }
+          } catch (err) {
+            notify(err?.message || `Could not launch ${packageName}`, 'err');
+          }
+        };
 
         const addBlockitSite = (e) => {
           e.preventDefault();
@@ -7222,8 +7247,10 @@ const NexoraContext = createContext(null);
           }));
         };
 
-        const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+        const timerHrs = Math.floor(secondsLeft / 3600);
+        const mm = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, '0');
         const ss = String(secondsLeft % 60).padStart(2, '0');
+        const formattedClock = timerHrs > 0 ? `${String(timerHrs).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
         const totalFocusSec = Math.max(1, focusMinutes * 60);
         const focusElapsedPct = Math.min(100, Math.max(0, Math.round(((totalFocusSec - secondsLeft) / totalFocusSec) * 100)));
         const ringRadius = 54;
@@ -7261,12 +7288,15 @@ const NexoraContext = createContext(null);
               </div>
               <button
                 type="button"
+                disabled={Boolean(blockitLocked && blockitStatus?.isStrict)}
                 onClick={() => {
                   const next = !blockitLocked;
                   playTactileClick(data.profile.soundEnabled, next ? 920 : 620, 14);
                   if (next) {
+                    const durationMs = Math.max(1, focusMinutes) * 60_000;
                     startBlockitLock({
                       durationMinutes: focusMinutes,
+                      durationMs,
                       label: focusLabel.trim() || `${focusMinutes}M FOCUS`
                     });
                   } else {
@@ -7276,6 +7306,7 @@ const NexoraContext = createContext(null);
                 className={`px-3.5 py-2 rounded-lg text-xs font-mono inline-flex items-center gap-2 ${
                   blockitLocked ? 'arch-btn-primary' : 'arch-btn-ghost'
                 }`}
+                style={{ opacity: blockitLocked && blockitStatus?.isStrict ? 0.65 : 1 }}
               >
                 <Icon name="shield" size={14} />
                 <span>
@@ -7303,26 +7334,93 @@ const NexoraContext = createContext(null);
               <div className="lg:col-span-7 arch-panel rounded-xl p-5 flex flex-col justify-between space-y-4">
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <span className="font-mono text-[11px] uppercase tracking-[0.14em]" style={{ color: 'var(--ink-muted)' }}>
-                      00 // POMODORO
+                    <div className="flex items-center gap-1 p-1 rounded-lg border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+                      <button
+                        type="button"
+                        data-testid="focus-mode-quick-btn"
+                        onClick={() => setFocusMode('quick')}
+                        className={`px-2.5 py-1 rounded font-mono text-[10px] uppercase tracking-wider ${
+                          focusMode === 'quick' ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
+                        }`}
+                      >
+                        Quick Lock
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="focus-mode-pomodoro-btn"
+                        onClick={() => {
+                          setFocusMode('pomodoro');
+                          if (focusMinutes !== 25 && focusMinutes !== 50) {
+                            applyCustomDuration(0, 25);
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded font-mono text-[10px] uppercase tracking-wider ${
+                          focusMode === 'pomodoro' ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
+                        }`}
+                      >
+                        Pomodoro
+                      </button>
+                    </div>
+                    <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
+                      {focusMode === 'pomodoro'
+                        ? `WORK / BREAK (${focusMinutes >= 45 ? '10m' : '5m'} BREAK)`
+                        : 'SINGLE TIMER'}
                     </span>
-                    <div className="flex gap-1 p-1 rounded-lg border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
-                      {[15, 25, 50, 90].map((m) => (
+                  </div>
+
+                  {/* Quick-pick Duration Chips + Custom Hours/Minutes */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div className="flex flex-wrap gap-1 p-1 rounded-lg border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)' }}>
+                      {[
+                        { mins: 2, label: '2m' },
+                        { mins: 15, label: '15m' },
+                        { mins: 25, label: '25m' },
+                        { mins: 45, label: '45m' },
+                        { mins: 60, label: '1h' },
+                        { mins: 120, label: '2h' }
+                      ].map((preset) => (
                         <button
-                          key={m}
+                          key={preset.mins}
                           type="button"
                           onClick={() => {
                             setTimerRunning(false);
-                            setFocusMinutes(m);
-                            setSecondsLeft(m * 60);
+                            setFocusMinutes(preset.mins);
+                            setSecondsLeft(preset.mins * 60);
                           }}
                           className={`px-2 py-0.5 rounded font-mono text-[11px] tabular-nums ${
-                            focusMinutes === m ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
+                            focusMinutes === preset.mins ? 'arch-btn-primary' : 'arch-btn-ghost border-transparent'
                           }`}
                         >
-                          {m}m
+                          {preset.label}
                         </button>
                       ))}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                      <label className="inline-flex items-center gap-1" style={{ color: 'var(--ink-muted)' }}>
+                        <span>H</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={12}
+                          value={customHours}
+                          onChange={(e) => applyCustomDuration(e.target.value, customMins)}
+                          className="arch-input rounded px-1.5 py-0.5 w-12 text-center font-mono text-xs tabular-nums"
+                          aria-label="Custom hours"
+                        />
+                      </label>
+                      <label className="inline-flex items-center gap-1" style={{ color: 'var(--ink-muted)' }}>
+                        <span>M</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={59}
+                          value={customMins}
+                          onChange={(e) => applyCustomDuration(customHours, e.target.value)}
+                          className="arch-input rounded px-1.5 py-0.5 w-12 text-center font-mono text-xs tabular-nums"
+                          aria-label="Custom minutes"
+                        />
+                      </label>
                     </div>
                   </div>
 
@@ -7381,7 +7479,7 @@ const NexoraContext = createContext(null);
                         </span>
                       </div>
                       <div className="font-mono text-3xl sm:text-5xl font-semibold tracking-tight tabular-nums" style={{ color: 'var(--ink-primary)' }}>
-                        {mm}:{ss}
+                        {formattedClock}
                       </div>
                       <div className="font-mono text-[10px] uppercase tracking-[0.12em] mt-1 truncate" style={{ color: 'var(--ink-secondary)' }}>
                         {focusLabel.trim() || `${focusMinutes}M FOCUS`}
@@ -7390,26 +7488,51 @@ const NexoraContext = createContext(null);
                   </div>
                 </div>
 
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-2 font-mono text-[11px] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(data.blockitStrict)}
-                        disabled={isStrictConfigLocked}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setData((prev) => ({ ...prev, blockitStrict: checked }));
-                        }}
-                        className="w-3.5 h-3.5"
-                      />
-                      <span style={{ color: data.blockitStrict ? 'var(--status-err)' : 'var(--ink-secondary)' }}>
-                        STRICT MODE ({data.blockitStrict ? 'ON' : 'OFF'})
-                      </span>
-                    </label>
-                    <span className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
-                      BAG: {activeBag.name} ({activeBag.packages.length})
-                    </span>
+                <div className="space-y-3">
+                  {/* Prominent Strict Mode ("Keep Me Out") Toggle Card */}
+                  <div
+                    data-testid="blockit-strict-toggle-card"
+                    className="rounded-xl border p-3.5 flex items-start justify-between gap-3"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: data.blockitStrict ? 'var(--status-err)' : 'var(--border-elevated)'
+                    }}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="font-mono text-[11px] font-semibold uppercase tracking-wider"
+                          style={{ color: data.blockitStrict ? 'var(--status-err)' : 'var(--ink-primary)' }}
+                        >
+                          Strict Mode (&ldquo;Keep Me Out&rdquo;)
+                        </span>
+                        <span className="font-mono text-[10px]" style={{ color: 'var(--ink-muted)' }}>
+                          &bull; BAG: {activeBag.name} ({activeBag.packages.length})
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-snug" style={{ color: 'var(--ink-muted)' }}>
+                        Blocks Android Settings, disables early cancel without a Parachute, and locks active schedules.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(data.blockitStrict)}
+                      disabled={isStrictConfigLocked}
+                      onClick={() => {
+                        const next = !data.blockitStrict;
+                        setData((prev) => ({ ...prev, blockitStrict: next }));
+                      }}
+                      className={`px-3 py-1.5 rounded-lg font-mono text-[11px] font-semibold shrink-0 border transition-colors ${
+                        data.blockitStrict ? 'arch-btn-primary' : 'arch-btn-ghost'
+                      }`}
+                      style={{
+                        borderColor: data.blockitStrict ? 'var(--status-err)' : 'var(--border-elevated)',
+                        opacity: isStrictConfigLocked ? 0.6 : 1
+                      }}
+                    >
+                      {data.blockitStrict ? 'STRICT ON' : 'STRICT OFF'}
+                    </button>
                   </div>
 
                   {!timerRunning ? (
@@ -7419,9 +7542,11 @@ const NexoraContext = createContext(null);
                           label="SLIDE TO START"
                           onTrigger={() => {
                             playTactileClick(data.profile.soundEnabled, 740, 12);
+                            const durationMs = Math.max(1, focusMinutes) * 60_000;
                             startBlockitLock({
                               durationMinutes: focusMinutes,
-                              label: focusLabel.trim() || `${focusMinutes}M FOCUS`
+                              durationMs,
+                              label: focusLabel.trim() || `${focusMinutes}M ${focusMode === 'pomodoro' ? 'POMODORO' : 'FOCUS'}`
                             });
                             setTimerRunning(true);
                           }}
@@ -7504,8 +7629,8 @@ const NexoraContext = createContext(null);
                     <div className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
                       QUICK LOCK
                     </div>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {[15, 25, 60, 0].map((mins) => (
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {[2, 15, 25, 60, 0].map((mins) => (
                         <button
                           key={mins}
                           type="button"
@@ -7513,6 +7638,7 @@ const NexoraContext = createContext(null);
                             playTactileClick(data.profile.soundEnabled, 880, 12);
                             startBlockitLock({
                               durationMinutes: mins,
+                              durationMs: mins > 0 ? mins * 60_000 : 0,
                               label: mins > 0 ? `QUICK ${mins}M` : 'QUICK LOCK'
                             });
                           }}
@@ -7541,10 +7667,13 @@ const NexoraContext = createContext(null);
                         </div>
                         <button
                           type="button"
+                          disabled={Boolean(blockitStatus?.isStrict)}
                           onClick={() => stopBlockitLock()}
                           className="arch-btn-ghost px-2.5 py-1 rounded text-[10px] font-mono"
+                          style={{ opacity: blockitStatus?.isStrict ? 0.45 : 1 }}
+                          title={blockitStatus?.isStrict ? 'Disabled during Strict Mode — use Parachute' : 'Stop session'}
                         >
-                          Unlock
+                          {blockitStatus?.isStrict ? 'Strict Locked' : 'Unlock'}
                         </button>
                       </div>
                       <button
@@ -7558,6 +7687,15 @@ const NexoraContext = createContext(null);
                         Resisted (+5 XP)
                       </button>
                     </div>
+                  )}
+
+                  {blockitLocked && (
+                    <BlockitAllowedAppsLauncher
+                      allowedPackages={blockitStatus?.allowedPackages || activeBag.packages}
+                      installedApps={installedApps}
+                      isNative={isNativeAndroid}
+                      onLaunchApp={launchAllowedApp}
+                    />
                   )}
 
                   {blockitStatus && (
@@ -9003,20 +9141,26 @@ const NexoraContext = createContext(null);
       }, []);
 
       const startBlockitLock = useCallback(
-        async ({ durationMinutes = focusMinutes, label = '', isStrictOverride } = {}) => {
+        async ({ durationMinutes = focusMinutes, durationMs, label = '', isStrictOverride } = {}) => {
           try {
             const bags = normalizeBlockitBags(data.blockitBags);
             const activeBag = resolveActiveBag(bags, data.activeBlockitBagId);
             const isStrict =
               typeof isStrictOverride === 'boolean' ? isStrictOverride : Boolean(data.blockitStrict);
+            const resolvedDurationMs =
+              typeof durationMs === 'number' && durationMs >= 0
+                ? durationMs
+                : durationMinutes && durationMinutes > 0
+                  ? Math.round(durationMinutes * 60_000)
+                  : 0;
             const endTimeMillis =
-              durationMinutes && durationMinutes > 0
-                ? Date.now() + Math.round(durationMinutes * 60_000)
-                : 0;
-            const status = await BlockitBlocker.startLock({
+              resolvedDurationMs > 0 ? Date.now() + resolvedDurationMs : 0;
+            const status = await BlockitBlocker.startSession({
               endTimeMillis,
+              durationMs: resolvedDurationMs,
               durationMinutes,
               allowedPackages: activeBag.packages,
+              strict: isStrict,
               isStrict,
               parachuteCount: typeof data.blockitParachutes === 'number' ? data.blockitParachutes : 3,
               label: label || focusLabel.trim() || 'FOCUS SESSION'
@@ -9112,7 +9256,7 @@ const NexoraContext = createContext(null);
           const bags = normalizeBlockitBags(data.blockitBags);
           const payload = buildNativeSchedulePayload(normalized, bags);
           try {
-            await BlockitBlocker.setSchedules({ schedules: payload });
+            await BlockitBlocker.syncSchedules({ schedules: payload });
             setData((prev) => ({
               ...prev,
               blockitSchedules: normalized

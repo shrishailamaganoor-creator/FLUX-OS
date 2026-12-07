@@ -4,6 +4,7 @@ import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
 import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -192,9 +193,21 @@ class BlockitBlockerPlugin : Plugin() {
                 }
             }
 
+            "deviceadmin", "device_admin", "admin" -> {
+                val adminComponent = ComponentName(context, BlockitDeviceAdminReceiver::class.java)
+                val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                    putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                    putExtra(
+                        DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                        context.getString(R.string.blockit_device_admin_description)
+                    )
+                }
+                launchSettingsForResult(call, intent)
+            }
+
             else -> {
                 call.reject(
-                    "Unsupported permission '$rawPerm'. Expected usageAccess, overlay, batteryOptimization, accessibility, or notifications."
+                    "Unsupported permission '$rawPerm'. Expected usageAccess, overlay, batteryOptimization, accessibility, notifications, or deviceAdmin."
                 )
             }
         }
@@ -217,15 +230,20 @@ class BlockitBlockerPlugin : Plugin() {
     fun startLock(call: PluginCall) {
         val now = System.currentTimeMillis()
         val endTimeOpt = call.data.optLong("endTimeMillis", -1L)
+        val durationMs = call.data.optLong("durationMs", -1L)
         val durationMin = call.data.optDouble("durationMinutes", -1.0)
         val endTimeMillis = when {
             endTimeOpt > 0L -> endTimeOpt
+            durationMs > 0L -> now + durationMs
             durationMin > 0.0 -> now + (durationMin * 60_000.0).toLong()
             else -> 0L
         }
 
         val allowedSet = parsePackageSet(call.getArray("allowedPackages"))
-        val isStrict = call.getBoolean("isStrict", false) ?: false
+        val isStrict = when {
+            call.data.has("strict") && !call.data.isNull("strict") -> call.getBoolean("strict", false) ?: false
+            else -> call.getBoolean("isStrict", false) ?: false
+        }
         val parachuteCount = if (call.data.has("parachuteCount") && !call.data.isNull("parachuteCount")) {
             call.getInt("parachuteCount")
         } else {
@@ -241,8 +259,39 @@ class BlockitBlockerPlugin : Plugin() {
             parachuteCount = parachuteCount,
             label = label
         )
-        BlockitBlockerService.startOrSync(context)
+        LockForegroundService.startOrSync(context)
         call.resolve(BlockitStateStore.toStatusJSObject(context))
+    }
+
+    @PluginMethod
+    fun startSession(call: PluginCall) {
+        startLock(call)
+    }
+
+    @PluginMethod
+    fun syncSchedules(call: PluginCall) {
+        setSchedules(call)
+    }
+
+    @PluginMethod
+    fun launchApp(call: PluginCall) {
+        val pkg = call.getString("packageName")?.trim().orEmpty()
+        if (pkg.isEmpty()) {
+            call.reject("packageName is required.")
+            return
+        }
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+        if (launchIntent == null) {
+            call.reject("App is not launchable: $pkg")
+            return
+        }
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(launchIntent)
+            call.resolve(JSObject().put("launched", true))
+        } catch (e: Exception) {
+            call.reject("Failed to launch $pkg: ${e.message}", e)
+        }
     }
 
     /**
@@ -257,7 +306,7 @@ class BlockitBlockerPlugin : Plugin() {
             return
         }
         BlockitStateStore.stopManualLock(context)
-        BlockitBlockerService.startOrSync(context)
+        LockForegroundService.startOrSync(context)
         call.resolve(BlockitStateStore.toStatusJSObject(context))
     }
 
@@ -268,7 +317,7 @@ class BlockitBlockerPlugin : Plugin() {
     fun useParachute(call: PluginCall) {
         val result = BlockitStateStore.attemptParachuteUnlock(context, System.currentTimeMillis())
         if (result.unlocked) {
-            BlockitBlockerService.startOrSync(context)
+            LockForegroundService.startOrSync(context)
         }
         val response = JSObject()
             .put("unlocked", result.unlocked)
@@ -304,7 +353,7 @@ class BlockitBlockerPlugin : Plugin() {
         }
 
         BlockitStateStore.setSchedulesJson(context, validatedJson)
-        BlockitBlockerService.startOrSync(context)
+        LockForegroundService.startOrSync(context)
         call.resolve(
             JSObject()
                 .put("schedules", JSArray(validatedJson))
@@ -334,6 +383,10 @@ class BlockitBlockerPlugin : Plugin() {
         }
 
         val allowedSet = parsePackageSet(call.getArray("allowedPackages"))
+        if (state.isEnforcementActive && allowedSet != null) {
+            call.reject("Cannot modify allowed apps while a Blockit session is active.", "SESSION_SNAPSHOT_LOCKED")
+            return
+        }
         val isStrict = if (call.data.has("isStrict") && !call.data.isNull("isStrict")) {
             call.getBoolean("isStrict")
         } else {
@@ -346,7 +399,7 @@ class BlockitBlockerPlugin : Plugin() {
         }
 
         BlockitStateStore.updateConfig(context, allowedSet, isStrict, parachuteCount)
-        BlockitBlockerService.startOrSync(context)
+        LockForegroundService.startOrSync(context)
         call.resolve(BlockitStateStore.toStatusJSObject(context))
     }
 
@@ -388,6 +441,7 @@ class BlockitBlockerPlugin : Plugin() {
         val battery = isIgnoringBatteryOptimizations()
         val accessibility = isAccessibilityServiceEnabled()
         val notifications = hasNotificationPermission()
+        val deviceAdmin = isDeviceAdminActive()
         val allGranted = usageAccess && overlay && battery && accessibility
 
         return JSObject()
@@ -396,6 +450,7 @@ class BlockitBlockerPlugin : Plugin() {
             .put("batteryOptimization", battery)
             .put("accessibility", accessibility)
             .put("notifications", notifications)
+            .put("deviceAdmin", deviceAdmin)
             .put("allGranted", allGranted)
     }
 
@@ -417,6 +472,12 @@ class BlockitBlockerPlugin : Plugin() {
     private fun isIgnoringBatteryOptimizations(): Boolean {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
         return pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    private fun isDeviceAdminActive(): Boolean {
+        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            ?: return false
+        return dpm.isAdminActive(ComponentName(context, BlockitDeviceAdminReceiver::class.java))
     }
 
     private fun hasNotificationPermission(): Boolean {

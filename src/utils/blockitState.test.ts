@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWebBlockitFallback, type BlockitLockStatus } from '../plugins/BlockitBlocker';
 import {
+  BLOCKIT_PERMISSION_ITEMS,
   buildNativeSchedulePayload,
   createBlockitBag,
   filterInstalledApps,
@@ -154,10 +155,32 @@ test('hasMissingAndroidPermissions and formatCountdownDuration report accurate s
       batteryOptimization: true,
       accessibility: true,
       notifications: true,
+      deviceAdmin: false,
       allGranted: true
     }),
     false
   );
+  assert.equal(
+    BLOCKIT_PERMISSION_ITEMS.some((item) => item.key === 'deviceAdmin' && !item.requiredForCore),
+    true
+  );
   assert.equal(formatCountdownDuration(65_000), '01:05');
   assert.equal(formatCountdownDuration(3_665_000), '01:01:05');
+});
+
+test('createWebBlockitFallback startSession supports durationMs, strict, and launchApp', async () => {
+  const storage = createMemoryStorage();
+  const plugin = createWebBlockitFallback(storage);
+  const started = await plugin.startSession({
+    durationMs: 120_000,
+    allowedPackages: ['com.spotify.music'],
+    strict: true,
+    label: '2M TEST'
+  });
+  assert.equal(started.isActive, true);
+  assert.equal(started.isStrict, true);
+  assert.deepEqual(started.allowedPackages, ['com.spotify.music']);
+  assert.ok(started.remainingMillis > 100_000 && started.remainingMillis <= 120_000);
+  const launched = await plugin.launchApp({ packageName: 'com.spotify.music' });
+  assert.equal(launched.launched, false);
 });

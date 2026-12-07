@@ -15,7 +15,8 @@ export type BlockitPermissionKey =
   | 'overlay'
   | 'batteryOptimization'
   | 'accessibility'
-  | 'notifications';
+  | 'notifications'
+  | 'deviceAdmin';
 
 export interface BlockitPermissionStatus {
   usageAccess: boolean;
@@ -23,6 +24,7 @@ export interface BlockitPermissionStatus {
   batteryOptimization: boolean;
   accessibility: boolean;
   notifications: boolean;
+  deviceAdmin?: boolean;
   allGranted: boolean;
   launched?: boolean;
 }
@@ -47,11 +49,21 @@ export interface BlockitSchedule {
 
 export interface StartLockOptions {
   endTimeMillis?: number;
+  durationMs?: number;
   durationMinutes?: number;
   allowedPackages?: string[];
   isStrict?: boolean;
+  strict?: boolean;
   parachuteCount?: number;
   label?: string;
+}
+
+export interface LaunchAppOptions {
+  packageName: string;
+}
+
+export interface LaunchAppResult {
+  launched: boolean;
 }
 
 export interface SetSchedulesOptions {
@@ -97,12 +109,15 @@ export interface BlockitBlockerPlugin {
   checkPermissions(): Promise<BlockitPermissionStatus>;
   requestPermission(options: RequestPermissionOptions): Promise<BlockitPermissionStatus>;
   startLock(options: StartLockOptions): Promise<BlockitLockStatus>;
+  startSession(options: StartLockOptions): Promise<BlockitLockStatus>;
   stopLock(): Promise<BlockitLockStatus>;
   useParachute(): Promise<ParachuteUnlockResult>;
   setSchedules(options: SetSchedulesOptions): Promise<SetSchedulesResult>;
+  syncSchedules(options: SetSchedulesOptions): Promise<SetSchedulesResult>;
   getSchedules(): Promise<SetSchedulesResult>;
   updateConfig(options: UpdateConfigOptions): Promise<BlockitLockStatus>;
   getStatus(): Promise<BlockitLockStatus>;
+  launchApp(options: LaunchAppOptions): Promise<LaunchAppResult>;
   addListener(
     eventName: 'lockStateChanged',
     listenerFunc: (status: BlockitLockStatus) => void
@@ -467,6 +482,7 @@ export function createWebBlockitFallback(customStorage?: FallbackStorageLike | n
         batteryOptimization: true,
         accessibility: true,
         notifications: true,
+        deviceAdmin: true,
         allGranted: true
       };
     },
@@ -478,6 +494,7 @@ export function createWebBlockitFallback(customStorage?: FallbackStorageLike | n
         batteryOptimization: true,
         accessibility: true,
         notifications: true,
+        deviceAdmin: true,
         allGranted: true,
         launched: false
       };
@@ -489,9 +506,11 @@ export function createWebBlockitFallback(customStorage?: FallbackStorageLike | n
       const endTimeMillis =
         options.endTimeMillis && options.endTimeMillis > 0
           ? options.endTimeMillis
-          : options.durationMinutes && options.durationMinutes > 0
-            ? now + Math.round(options.durationMinutes * 60_000)
-            : 0;
+          : options.durationMs && options.durationMs > 0
+            ? now + Math.round(options.durationMs)
+            : options.durationMinutes && options.durationMinutes > 0
+              ? now + Math.round(options.durationMinutes * 60_000)
+              : 0;
 
       const next: PersistedFallbackState = {
         ...prev,
@@ -500,7 +519,7 @@ export function createWebBlockitFallback(customStorage?: FallbackStorageLike | n
         allowedPackages: Array.isArray(options.allowedPackages)
           ? Array.from(new Set(options.allowedPackages.map((p) => p.trim()).filter(Boolean)))
           : prev.allowedPackages,
-        isStrict: Boolean(options.isStrict),
+        isStrict: Boolean(options.strict ?? options.isStrict),
         parachuteCount:
           typeof options.parachuteCount === 'number'
             ? Math.max(0, Math.floor(options.parachuteCount))
@@ -512,6 +531,10 @@ export function createWebBlockitFallback(customStorage?: FallbackStorageLike | n
       };
       saveState(next);
       return emitStatus();
+    },
+
+    async startSession(options: StartLockOptions = {}) {
+      return this.startLock(options);
     },
 
     async stopLock() {
@@ -676,6 +699,14 @@ export function createWebBlockitFallback(customStorage?: FallbackStorageLike | n
       return evaluate().status;
     },
 
+    async syncSchedules(options: SetSchedulesOptions) {
+      return this.setSchedules(options);
+    },
+
+    async launchApp(_options: LaunchAppOptions) {
+      return { launched: false };
+    },
+
     async addListener(_eventName, listenerFunc) {
       listeners.add(listenerFunc);
       return {
@@ -708,18 +739,24 @@ export const BlockitBlocker: BlockitBlockerPlugin = {
       : webFallback.requestPermission(options),
   startLock: (options) =>
     isNativeBlockitPlatform() ? NativeBlockitBlocker.startLock(options) : webFallback.startLock(options),
+  startSession: (options) =>
+    isNativeBlockitPlatform() ? NativeBlockitBlocker.startSession(options) : webFallback.startSession(options),
   stopLock: () =>
     isNativeBlockitPlatform() ? NativeBlockitBlocker.stopLock() : webFallback.stopLock(),
   useParachute: () =>
     isNativeBlockitPlatform() ? NativeBlockitBlocker.useParachute() : webFallback.useParachute(),
   setSchedules: (options) =>
     isNativeBlockitPlatform() ? NativeBlockitBlocker.setSchedules(options) : webFallback.setSchedules(options),
+  syncSchedules: (options) =>
+    isNativeBlockitPlatform() ? NativeBlockitBlocker.syncSchedules(options) : webFallback.syncSchedules(options),
   getSchedules: () =>
     isNativeBlockitPlatform() ? NativeBlockitBlocker.getSchedules() : webFallback.getSchedules(),
   updateConfig: (options) =>
     isNativeBlockitPlatform() ? NativeBlockitBlocker.updateConfig(options) : webFallback.updateConfig(options),
   getStatus: () =>
     isNativeBlockitPlatform() ? NativeBlockitBlocker.getStatus() : webFallback.getStatus(),
+  launchApp: (options) =>
+    isNativeBlockitPlatform() ? NativeBlockitBlocker.launchApp(options) : webFallback.launchApp(options),
   addListener: (eventName, listenerFunc) =>
     isNativeBlockitPlatform()
       ? NativeBlockitBlocker.addListener(eventName, listenerFunc)

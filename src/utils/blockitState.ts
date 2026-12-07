@@ -47,7 +47,8 @@ export const BLOCKIT_PERMISSION_ITEMS: {
   { key: 'overlay', label: 'Display Over Apps', requiredForCore: true },
   { key: 'accessibility', label: 'Accessibility Guard', requiredForCore: true },
   { key: 'notifications', label: 'Notifications', requiredForCore: true },
-  { key: 'batteryOptimization', label: 'Battery Exemption', requiredForCore: false }
+  { key: 'batteryOptimization', label: 'Battery Exemption', requiredForCore: false },
+  { key: 'deviceAdmin', label: 'Device Admin', requiredForCore: false }
 ];
 
 export function cloneDefaultBags(): BlockitAppBag[] {

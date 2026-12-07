@@ -2,58 +2,57 @@ package com.fluxos.blockit
 
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 
-/**
- * Anti-bypass AccessibilityService guard active while isStrict == true.
- * Intercepts Android Settings, permission/package controllers, and blocked apps to immediately
- * bring LockScreenActivity back to the front.
- */
 class BlockitAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        val eventType = event.eventType
-        if (
-            eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED
-        ) {
-            return
-        }
 
         val state = BlockitStateStore.evaluateState(this, System.currentTimeMillis())
-        if (!state.isEnforcementActive || !state.effectiveIsStrict) {
+        if (!state.isEnforcementActive) {
             return
         }
 
-        val pkg = event.packageName?.toString()
+        val candidates = LinkedHashSet<String>()
+
+        event.packageName?.toString()
             ?.takeIf { it.isNotBlank() }
-            ?: rootInActiveWindow?.packageName?.toString()
-            ?: return
+            ?.let { candidates.add(it) }
 
-        if (pkg == packageName || pkg == "com.android.systemui") {
-            return
+        readPackageNameSafely(rootInActiveWindow)?.let { candidates.add(it) }
+
+        val activeWindows = try {
+            windows.orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        for (window in activeWindows) {
+            if (window.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                readPackageNameSafely(window.root)?.let { candidates.add(it) }
+            }
         }
 
-        if (pkg in ANTI_TAMPER_PACKAGES || BlockitBlockerService.shouldBlockPackage(this, pkg, state)) {
-            BlockitBlockerService.launchLockScreen(this, pkg)
+        for (pkg in candidates) {
+            if (LockForegroundService.shouldBlockPackage(this, pkg, state)) {
+                LockForegroundService.launchLockScreen(this, pkg)
+                return
+            }
         }
     }
 
     override fun onInterrupt() {
-        // No transient state to clean up when system interrupts feedback.
+        // No-op; service remains bound across transient interrupts.
     }
 
-    companion object {
-        private val ANTI_TAMPER_PACKAGES = setOf(
-            "com.android.settings",
-            "com.android.permissioncontroller",
-            "com.google.android.permissioncontroller",
-            "com.android.packageinstaller",
-            "com.google.android.packageinstaller",
-            "com.miui.securitycenter",
-            "com.samsung.android.lool",
-            "com.coloros.safecenter",
-            "com.oplus.safecenter"
-        )
+    private fun readPackageNameSafely(node: AccessibilityNodeInfo?): String? {
+        if (node == null) return null
+        return try {
+            node.packageName?.toString()?.takeIf { it.isNotBlank() }
+        } finally {
+            @Suppress("DEPRECATION")
+            node.recycle()
+        }
     }
 }

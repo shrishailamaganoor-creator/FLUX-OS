@@ -75,7 +75,7 @@ export const BlockitPermissionsBanner: React.FC<PermissionsBannerProps> = ({
         </button>
       </div>
 
-      <div className={`grid gap-2 ${compact ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5'}`}>
+      <div className={`grid gap-2 ${compact ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'}`}>
         {BLOCKIT_PERMISSION_ITEMS.map((item) => {
           const granted = Boolean(permissions[item.key]);
           const isBusy = requestingKey === item.key;
@@ -839,6 +839,101 @@ export const BlockitParachuteCard: React.FC<ParachuteCardProps> = ({
               ? 'COMPLETE PARACHUTE UNLOCK'
               : 'START 60S PARACHUTE COOLDOWN'}
       </button>
+    </div>
+  );
+};
+
+interface AllowedAppsLauncherProps {
+  allowedPackages: string[];
+  installedApps: InstalledAppInfo[];
+  isNative: boolean;
+  onLaunchApp: (packageName: string) => void;
+}
+
+export const BlockitAllowedAppsLauncher: React.FC<AllowedAppsLauncherProps> = ({
+  allowedPackages,
+  installedApps,
+  isNative,
+  onLaunchApp
+}) => {
+  const appLookup = useMemo(() => {
+    const map = new Map<string, InstalledAppInfo>();
+    installedApps.forEach((app) => map.set(app.packageName, app));
+    return map;
+  }, [installedApps]);
+
+  const items = useMemo(
+    () =>
+      Array.from(new Set(allowedPackages.map((p) => p.trim()).filter(Boolean))).map((pkg) => {
+        const info = appLookup.get(pkg);
+        return {
+          packageName: pkg,
+          appName: info?.appName || pkg.split('.').pop() || pkg,
+          icon: info?.icon || ''
+        };
+      }),
+    [allowedPackages, appLookup]
+  );
+
+  return (
+    <div
+      data-testid="blockit-allowed-apps-launcher"
+      className="rounded-lg border p-3 space-y-2.5"
+      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-elevated)' }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
+          ALLOWED APPS (SUITCASE) &bull; {items.length}
+        </span>
+        <span className="font-mono text-[9px] uppercase" style={{ color: 'var(--status-ok)' }}>
+          {isNative ? 'TAP TO OPEN' : 'PREVIEW'}
+        </span>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="font-mono text-[11px] py-2 text-center" style={{ color: 'var(--ink-muted)' }}>
+          No apps in Suitcase for this session
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-0.5">
+          {items.map((item) => (
+            <button
+              key={item.packageName}
+              type="button"
+              onClick={() => onLaunchApp(item.packageName)}
+              className="rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 text-left min-w-0 hover:opacity-90 transition-opacity"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-hairline)'
+              }}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {item.icon ? (
+                  <img src={item.icon} alt="" className="w-6 h-6 rounded shrink-0 object-cover" />
+                ) : (
+                  <div
+                    className="w-6 h-6 rounded shrink-0 flex items-center justify-center font-mono text-[10px] font-bold"
+                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--ink-primary)' }}
+                  >
+                    {item.appName.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium truncate" style={{ color: 'var(--ink-primary)' }}>
+                    {item.appName}
+                  </div>
+                  <div className="font-mono text-[9px] truncate" style={{ color: 'var(--ink-muted)' }}>
+                    {item.packageName}
+                  </div>
+                </div>
+              </div>
+              <span className="font-mono text-[9px] shrink-0" style={{ color: 'var(--status-ok)' }}>
+                OPEN &rarr;
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

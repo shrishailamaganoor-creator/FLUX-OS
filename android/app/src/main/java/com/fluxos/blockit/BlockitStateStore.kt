@@ -3,6 +3,10 @@ package com.fluxos.blockit
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Build
+import android.os.SystemClock
+import android.os.UserManager
+import android.provider.Settings
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import org.json.JSONArray
@@ -12,6 +16,8 @@ import java.util.Locale
 
 /**
  * Thread-safe persistence store and schedule evaluator for Blockit app locking and Keep Me Out rules.
+ * Mirrors active containment state to device-protected storage (Direct Boot) and guards against
+ * wall-clock tampering via monotonic elapsedRealtime() + boot count tracking.
  */
 object BlockitStateStore {
     const val PREFS_NAME = "blockit_prefs"
@@ -25,8 +31,16 @@ object BlockitStateStore {
     const val KEY_SCHEDULES_JSON = "schedulesJson"
 
     private const val KEY_SESSION_LABEL = "sessionLabel"
+    private const val KEY_SESSION_ALLOWED_PACKAGES = "sessionAllowedPackages"
+    private const val KEY_HAS_SESSION_SNAPSHOT = "hasSessionSnapshot"
+    private const val KEY_MANUAL_ELAPSED_DEADLINE = "manualElapsedDeadline"
+    private const val KEY_MANUAL_BOOT_COUNT = "manualBootCount"
+    private const val KEY_COOLDOWN_ELAPSED_UNTIL = "cooldownElapsedUntil"
+    private const val KEY_COOLDOWN_BOOT_COUNT = "cooldownBootCount"
     private const val KEY_BYPASSED_SCHEDULE_KEYS = "bypassedScheduleKeys"
     private const val KEY_BYPASSED_UNTIL_MILLIS = "bypassedUntilMillis"
+    private const val KEY_BYPASSED_ELAPSED_UNTIL = "bypassedElapsedUntil"
+    private const val KEY_BYPASSED_BOOT_COUNT = "bypassedBootCount"
 
     const val DEFAULT_PARACHUTE_COUNT = 3
     const val COOLDOWN_DURATION_MS = 60_000L
@@ -65,8 +79,60 @@ object BlockitStateStore {
         val allowedPackages: Set<String>?
     )
 
-    private fun prefs(context: Context): SharedPreferences =
+    private fun isUserUnlocked(context: Context): Boolean {
+        return try {
+            val um = context.applicationContext.getSystemService(Context.USER_SERVICE) as? UserManager
+            um?.isUserUnlocked ?: true
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun deviceProtectedPrefs(context: Context): SharedPreferences {
+        val dpContext = context.applicationContext.createDeviceProtectedStorageContext()
+        return dpContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    private fun primaryPrefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /**
+     * Returns credential-encrypted storage once unlocked (migrating/reading from Direct Boot
+     * device-protected storage cleanly before unlock).
+     */
+    private fun readablePrefs(context: Context): SharedPreferences {
+        val dp = deviceProtectedPrefs(context)
+        if (!isUserUnlocked(context)) {
+            return dp
+        }
+        val ce = primaryPrefs(context)
+        if (!ce.contains(KEY_IS_ACTIVE) && dp.contains(KEY_IS_ACTIVE)) {
+            return dp
+        }
+        return ce
+    }
+
+    private fun commitMirrored(context: Context, mutate: (SharedPreferences.Editor, SharedPreferences) -> Unit) {
+        val dp = deviceProtectedPrefs(context)
+        val dpEditor = dp.edit()
+        mutate(dpEditor, dp)
+        dpEditor.commit()
+
+        if (isUserUnlocked(context)) {
+            val ce = primaryPrefs(context)
+            val ceEditor = ce.edit()
+            mutate(ceEditor, ce)
+            ceEditor.commit()
+        }
+    }
+
+    private fun getBootCount(context: Context): Int {
+        return try {
+            Settings.Global.getInt(context.applicationContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        } catch (_: Exception) {
+            -1
+        }
+    }
 
     private fun readStringSet(sp: SharedPreferences, key: String): Set<String> =
         HashSet(sp.getStringSet(key, emptySet()) ?: emptySet())
@@ -79,7 +145,7 @@ object BlockitStateStore {
     }
 
     /**
-     * Starts or updates a manual Blockit lock session.
+     * Starts or updates a manual Blockit lock session and snapshots the allowed app bag.
      */
     fun startManualLock(
         context: Context,
@@ -90,44 +156,75 @@ object BlockitStateStore {
         label: String?
     ): EffectiveState {
         val now = System.currentTimeMillis()
-        synchronized(lock) {
-            val sp = prefs(context)
-            val editor = sp.edit()
-                .putBoolean(KEY_IS_ACTIVE, true)
-                .putLong(KEY_END_TIME_MILLIS, endTimeMillis)
-                .putBoolean(KEY_IS_STRICT, isStrict)
-                .putLong(KEY_COOLDOWN_UNTIL_MILLIS, 0L)
-                .remove(KEY_BYPASSED_SCHEDULE_KEYS)
-                .putLong(KEY_BYPASSED_UNTIL_MILLIS, 0L)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val bootCount = getBootCount(context)
 
-            if (allowedPackages != null) {
-                editor.putStringSet(KEY_ALLOWED_PACKAGES, HashSet(allowedPackages))
+        val elapsedDeadline = if (endTimeMillis > 0L) {
+            nowElapsed + (endTimeMillis - now).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+
+        synchronized(lock) {
+            val baseSp = readablePrefs(context)
+            val snapshotAllowed = if (allowedPackages != null) {
+                HashSet(allowedPackages)
+            } else {
+                readStringSet(baseSp, KEY_ALLOWED_PACKAGES)
             }
-            if (parachuteCount != null) {
-                editor.putInt(KEY_PARACHUTE_COUNT, parachuteCount.coerceAtLeast(0))
-            } else if (!sp.contains(KEY_PARACHUTE_COUNT)) {
-                editor.putInt(KEY_PARACHUTE_COUNT, DEFAULT_PARACHUTE_COUNT)
+
+            commitMirrored(context) { editor, sp ->
+                editor
+                    .putBoolean(KEY_IS_ACTIVE, true)
+                    .putLong(KEY_END_TIME_MILLIS, endTimeMillis)
+                    .putLong(KEY_MANUAL_ELAPSED_DEADLINE, elapsedDeadline)
+                    .putInt(KEY_MANUAL_BOOT_COUNT, bootCount)
+                    .putBoolean(KEY_IS_STRICT, isStrict)
+                    .putStringSet(KEY_SESSION_ALLOWED_PACKAGES, snapshotAllowed)
+                    .putBoolean(KEY_HAS_SESSION_SNAPSHOT, true)
+                    .putLong(KEY_COOLDOWN_UNTIL_MILLIS, 0L)
+                    .putLong(KEY_COOLDOWN_ELAPSED_UNTIL, 0L)
+                    .putInt(KEY_COOLDOWN_BOOT_COUNT, -1)
+                    .remove(KEY_BYPASSED_SCHEDULE_KEYS)
+                    .putLong(KEY_BYPASSED_UNTIL_MILLIS, 0L)
+                    .putLong(KEY_BYPASSED_ELAPSED_UNTIL, 0L)
+                    .putInt(KEY_BYPASSED_BOOT_COUNT, -1)
+
+                if (allowedPackages != null) {
+                    editor.putStringSet(KEY_ALLOWED_PACKAGES, HashSet(allowedPackages))
+                }
+                if (parachuteCount != null) {
+                    editor.putInt(KEY_PARACHUTE_COUNT, parachuteCount.coerceAtLeast(0))
+                } else if (!sp.contains(KEY_PARACHUTE_COUNT)) {
+                    editor.putInt(KEY_PARACHUTE_COUNT, DEFAULT_PARACHUTE_COUNT)
+                }
+                if (label != null) {
+                    editor.putString(KEY_SESSION_LABEL, label)
+                }
             }
-            if (label != null) {
-                editor.putString(KEY_SESSION_LABEL, label)
-            }
-            editor.commit()
         }
         broadcastStateChanged(context)
         return evaluateState(context, now)
     }
 
     /**
-     * Stops an active manual lock session.
+     * Stops an active manual lock session and clears its snapshot.
      */
     fun stopManualLock(context: Context) {
         synchronized(lock) {
-            prefs(context).edit()
-                .putBoolean(KEY_IS_ACTIVE, false)
-                .putLong(KEY_END_TIME_MILLIS, 0L)
-                .putBoolean(KEY_IS_STRICT, false)
-                .putLong(KEY_COOLDOWN_UNTIL_MILLIS, 0L)
-                .commit()
+            commitMirrored(context) { editor, _ ->
+                editor
+                    .putBoolean(KEY_IS_ACTIVE, false)
+                    .putLong(KEY_END_TIME_MILLIS, 0L)
+                    .putLong(KEY_MANUAL_ELAPSED_DEADLINE, 0L)
+                    .putInt(KEY_MANUAL_BOOT_COUNT, -1)
+                    .putBoolean(KEY_IS_STRICT, false)
+                    .remove(KEY_SESSION_ALLOWED_PACKAGES)
+                    .putBoolean(KEY_HAS_SESSION_SNAPSHOT, false)
+                    .putLong(KEY_COOLDOWN_UNTIL_MILLIS, 0L)
+                    .putLong(KEY_COOLDOWN_ELAPSED_UNTIL, 0L)
+                    .putInt(KEY_COOLDOWN_BOOT_COUNT, -1)
+            }
         }
         broadcastStateChanged(context)
     }
@@ -137,17 +234,20 @@ object BlockitStateStore {
      */
     fun setSchedulesJson(context: Context, schedulesJson: String) {
         synchronized(lock) {
-            prefs(context).edit()
-                .putString(KEY_SCHEDULES_JSON, schedulesJson)
-                .remove(KEY_BYPASSED_SCHEDULE_KEYS)
-                .putLong(KEY_BYPASSED_UNTIL_MILLIS, 0L)
-                .commit()
+            commitMirrored(context) { editor, _ ->
+                editor
+                    .putString(KEY_SCHEDULES_JSON, schedulesJson)
+                    .remove(KEY_BYPASSED_SCHEDULE_KEYS)
+                    .putLong(KEY_BYPASSED_UNTIL_MILLIS, 0L)
+                    .putLong(KEY_BYPASSED_ELAPSED_UNTIL, 0L)
+                    .putInt(KEY_BYPASSED_BOOT_COUNT, -1)
+            }
         }
         broadcastStateChanged(context)
     }
 
     /**
-     * Updates allowed packages, parachute count, and strict mode flags.
+     * Updates allowed packages, strict mode, and parachute count when idle.
      */
     fun updateConfig(
         context: Context,
@@ -156,60 +256,121 @@ object BlockitStateStore {
         parachuteCount: Int?
     ) {
         synchronized(lock) {
-            val sp = prefs(context)
-            val editor = sp.edit()
-            if (allowedPackages != null) {
-                editor.putStringSet(KEY_ALLOWED_PACKAGES, HashSet(allowedPackages))
+            commitMirrored(context) { editor, _ ->
+                if (allowedPackages != null) {
+                    editor.putStringSet(KEY_ALLOWED_PACKAGES, HashSet(allowedPackages))
+                }
+                if (isStrict != null) {
+                    editor.putBoolean(KEY_IS_STRICT, isStrict)
+                }
+                if (parachuteCount != null) {
+                    editor.putInt(KEY_PARACHUTE_COUNT, parachuteCount.coerceAtLeast(0))
+                }
             }
-            if (isStrict != null) {
-                editor.putBoolean(KEY_IS_STRICT, isStrict)
-            }
-            if (parachuteCount != null) {
-                editor.putInt(KEY_PARACHUTE_COUNT, parachuteCount.coerceAtLeast(0))
-            }
-            editor.commit()
         }
         broadcastStateChanged(context)
     }
 
     /**
-     * Evaluates manual session state, timed expiration, and active Keep Me Out schedules.
+     * Evaluates manual session state (with monotonic clock-skew protection), active snapshot,
+     * and scheduled Keep Me Out windows across normal and Direct Boot contexts.
      */
     fun evaluateState(context: Context, nowMillis: Long = System.currentTimeMillis()): EffectiveState {
         synchronized(lock) {
-            val sp = prefs(context)
+            val sp = readablePrefs(context)
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val currentBoot = getBootCount(context)
+
             var isManualActive = sp.getBoolean(KEY_IS_ACTIVE, false)
             var manualEndTime = sp.getLong(KEY_END_TIME_MILLIS, 0L)
+            val manualElapsedDeadline = sp.getLong(KEY_MANUAL_ELAPSED_DEADLINE, 0L)
+            val manualBootCount = sp.getInt(KEY_MANUAL_BOOT_COUNT, -1)
             var manualStrict = sp.getBoolean(KEY_IS_STRICT, false)
             var expiredManualLock = false
 
-            if (isManualActive && manualEndTime > 0L && nowMillis >= manualEndTime) {
-                isManualActive = false
-                manualEndTime = 0L
-                manualStrict = false
-                expiredManualLock = true
-                sp.edit()
-                    .putBoolean(KEY_IS_ACTIVE, false)
-                    .putLong(KEY_END_TIME_MILLIS, 0L)
-                    .putBoolean(KEY_IS_STRICT, false)
-                    .putLong(KEY_COOLDOWN_UNTIL_MILLIS, 0L)
-                    .apply()
+            if (isManualActive && manualEndTime > 0L) {
+                val sameBoot = currentBoot >= 0 && manualBootCount == currentBoot && manualElapsedDeadline > 0L
+                if (sameBoot) {
+                    if (nowElapsed >= manualElapsedDeadline) {
+                        expiredManualLock = true
+                    } else {
+                        // Anchor remaining wall-clock time monotonically against clock skew edits.
+                        manualEndTime = nowMillis + (manualElapsedDeadline - nowElapsed)
+                    }
+                } else {
+                    if (nowMillis >= manualEndTime) {
+                        expiredManualLock = true
+                    } else if (currentBoot >= 0) {
+                        val reanchoredDeadline = nowElapsed + (manualEndTime - nowMillis).coerceAtLeast(0L)
+                        commitMirrored(context) { editor, _ ->
+                            editor
+                                .putLong(KEY_MANUAL_ELAPSED_DEADLINE, reanchoredDeadline)
+                                .putInt(KEY_MANUAL_BOOT_COUNT, currentBoot)
+                        }
+                    }
+                }
+
+                if (expiredManualLock) {
+                    isManualActive = false
+                    manualEndTime = 0L
+                    manualStrict = false
+                    commitMirrored(context) { editor, _ ->
+                        editor
+                            .putBoolean(KEY_IS_ACTIVE, false)
+                            .putLong(KEY_END_TIME_MILLIS, 0L)
+                            .putLong(KEY_MANUAL_ELAPSED_DEADLINE, 0L)
+                            .putInt(KEY_MANUAL_BOOT_COUNT, -1)
+                            .putBoolean(KEY_IS_STRICT, false)
+                            .remove(KEY_SESSION_ALLOWED_PACKAGES)
+                            .putBoolean(KEY_HAS_SESSION_SNAPSHOT, false)
+                            .putLong(KEY_COOLDOWN_UNTIL_MILLIS, 0L)
+                            .putLong(KEY_COOLDOWN_ELAPSED_UNTIL, 0L)
+                            .putInt(KEY_COOLDOWN_BOOT_COUNT, -1)
+                    }
+                }
             }
 
             val globalAllowed = readStringSet(sp, KEY_ALLOWED_PACKAGES)
+            val hasSnapshot = sp.getBoolean(KEY_HAS_SESSION_SNAPSHOT, false)
+            val sessionSnapshotAllowed = if (isManualActive && hasSnapshot) {
+                readStringSet(sp, KEY_SESSION_ALLOWED_PACKAGES)
+            } else {
+                globalAllowed
+            }
+
             val parachuteCount = sp.getInt(KEY_PARACHUTE_COUNT, DEFAULT_PARACHUTE_COUNT).coerceAtLeast(0)
-            val cooldownUntilMillis = sp.getLong(KEY_COOLDOWN_UNTIL_MILLIS, 0L)
+            var cooldownUntilMillis = sp.getLong(KEY_COOLDOWN_UNTIL_MILLIS, 0L)
+            val cooldownElapsedUntil = sp.getLong(KEY_COOLDOWN_ELAPSED_UNTIL, 0L)
+            val cooldownBoot = sp.getInt(KEY_COOLDOWN_BOOT_COUNT, -1)
+            if (cooldownUntilMillis > 0L && currentBoot >= 0 && cooldownBoot == currentBoot && cooldownElapsedUntil > 0L) {
+                cooldownUntilMillis = if (nowElapsed >= cooldownElapsedUntil) {
+                    0L
+                } else {
+                    nowMillis + (cooldownElapsedUntil - nowElapsed)
+                }
+            }
+
             val schedulesJson = sp.getString(KEY_SCHEDULES_JSON, "[]") ?: "[]"
             val sessionLabel = sp.getString(KEY_SESSION_LABEL, "")?.trim().orEmpty()
 
             var bypassedKeys = readStringSet(sp, KEY_BYPASSED_SCHEDULE_KEYS)
             val bypassedUntil = sp.getLong(KEY_BYPASSED_UNTIL_MILLIS, 0L)
-            if (bypassedKeys.isNotEmpty() && nowMillis >= bypassedUntil) {
+            val bypassedElapsedUntil = sp.getLong(KEY_BYPASSED_ELAPSED_UNTIL, 0L)
+            val bypassedBoot = sp.getInt(KEY_BYPASSED_BOOT_COUNT, -1)
+            val bypassExpired = if (currentBoot >= 0 && bypassedBoot == currentBoot && bypassedElapsedUntil > 0L) {
+                nowElapsed >= bypassedElapsedUntil
+            } else {
+                nowMillis >= bypassedUntil
+            }
+            if (bypassedKeys.isNotEmpty() && bypassExpired) {
                 bypassedKeys = emptySet()
-                sp.edit()
-                    .remove(KEY_BYPASSED_SCHEDULE_KEYS)
-                    .putLong(KEY_BYPASSED_UNTIL_MILLIS, 0L)
-                    .apply()
+                commitMirrored(context) { editor, _ ->
+                    editor
+                        .remove(KEY_BYPASSED_SCHEDULE_KEYS)
+                        .putLong(KEY_BYPASSED_UNTIL_MILLIS, 0L)
+                        .putLong(KEY_BYPASSED_ELAPSED_UNTIL, 0L)
+                        .putInt(KEY_BYPASSED_BOOT_COUNT, -1)
+                }
             }
 
             val scheduleEval = evaluateSchedules(schedulesJson, nowMillis, bypassedKeys)
@@ -217,10 +378,9 @@ object BlockitStateStore {
             val isEnforcementActive = isManualActive || isScheduleActive
             val shouldServiceStayAlive = isManualActive || scheduleEval.hasPendingOrActiveSchedules
 
-            val effectiveAllowed = HashSet<String>(globalAllowed)
-            if (isScheduleActive) {
-                val customScheduleAllowed = scheduleEval.matches
-                    .mapNotNull { it.allowedPackages }
+            val effectiveAllowed = HashSet<String>(sessionSnapshotAllowed)
+            if (!isManualActive && isScheduleActive) {
+                val customScheduleAllowed = scheduleEval.matches.mapNotNull { it.allowedPackages }
                 if (customScheduleAllowed.isNotEmpty()) {
                     effectiveAllowed.clear()
                     customScheduleAllowed.forEach { effectiveAllowed.addAll(it) }
@@ -264,7 +424,7 @@ object BlockitStateStore {
     }
 
     /**
-     * Attempts an Emergency Parachute Unlock or starts/updates the 60-second cooldown when none remain.
+     * Attempts an Emergency Parachute Unlock or starts/updates the monotonic 60-second cooldown.
      */
     fun attemptParachuteUnlock(
         context: Context,
@@ -273,7 +433,8 @@ object BlockitStateStore {
         val result: ParachuteResult
         synchronized(lock) {
             val state = evaluateState(context, nowMillis)
-            val sp = prefs(context)
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val bootCount = getBootCount(context)
 
             if (!state.isEnforcementActive) {
                 result = ParachuteResult(
@@ -284,7 +445,7 @@ object BlockitStateStore {
                 )
             } else if (state.parachuteCount > 0) {
                 val nextCount = state.parachuteCount - 1
-                applyUnlockAndBypass(sp, state, nextCount, nowMillis)
+                applyUnlockAndBypass(context, state, nextCount, nowMillis, nowElapsed, bootCount)
                 result = ParachuteResult(
                     unlocked = true,
                     parachuteCount = nextCount,
@@ -295,7 +456,13 @@ object BlockitStateStore {
                 val cooldownUntil = state.cooldownUntilMillis
                 if (cooldownUntil <= 0L) {
                     val targetUntil = nowMillis + COOLDOWN_DURATION_MS
-                    sp.edit().putLong(KEY_COOLDOWN_UNTIL_MILLIS, targetUntil).commit()
+                    val targetElapsedUntil = nowElapsed + COOLDOWN_DURATION_MS
+                    commitMirrored(context) { editor, _ ->
+                        editor
+                            .putLong(KEY_COOLDOWN_UNTIL_MILLIS, targetUntil)
+                            .putLong(KEY_COOLDOWN_ELAPSED_UNTIL, targetElapsedUntil)
+                            .putInt(KEY_COOLDOWN_BOOT_COUNT, bootCount)
+                    }
                     result = ParachuteResult(
                         unlocked = false,
                         parachuteCount = 0,
@@ -310,7 +477,7 @@ object BlockitStateStore {
                         remainingCooldownMillis = cooldownUntil - nowMillis
                     )
                 } else {
-                    applyUnlockAndBypass(sp, state, 0, nowMillis)
+                    applyUnlockAndBypass(context, state, 0, nowMillis, nowElapsed, bootCount)
                     result = ParachuteResult(
                         unlocked = true,
                         parachuteCount = 0,
@@ -325,26 +492,44 @@ object BlockitStateStore {
     }
 
     private fun applyUnlockAndBypass(
-        sp: SharedPreferences,
+        context: Context,
         state: EffectiveState,
         nextParachuteCount: Int,
-        nowMillis: Long
+        nowMillis: Long,
+        nowElapsed: Long,
+        bootCount: Int
     ) {
-        val editor = sp.edit()
-            .putBoolean(KEY_IS_ACTIVE, false)
-            .putLong(KEY_END_TIME_MILLIS, 0L)
-            .putBoolean(KEY_IS_STRICT, false)
-            .putInt(KEY_PARACHUTE_COUNT, nextParachuteCount)
-            .putLong(KEY_COOLDOWN_UNTIL_MILLIS, 0L)
-
-        if (state.activeScheduleKeys.isNotEmpty()) {
-            val bypassUntil = maxOf(state.effectiveEndTimeMillis, nowMillis + 60_000L)
-            val mergedBypass = readStringSet(sp, KEY_BYPASSED_SCHEDULE_KEYS).toMutableSet()
-            mergedBypass.addAll(state.activeScheduleKeys)
-            editor.putStringSet(KEY_BYPASSED_SCHEDULE_KEYS, mergedBypass)
-            editor.putLong(KEY_BYPASSED_UNTIL_MILLIS, bypassUntil)
+        val bypassDurationMs = if (state.activeScheduleKeys.isNotEmpty()) {
+            maxOf(state.effectiveEndTimeMillis - nowMillis, 60_000L)
+        } else {
+            0L
         }
-        editor.commit()
+        val bypassUntil = nowMillis + bypassDurationMs
+        val bypassElapsedUntil = nowElapsed + bypassDurationMs
+
+        commitMirrored(context) { editor, sp ->
+            editor
+                .putBoolean(KEY_IS_ACTIVE, false)
+                .putLong(KEY_END_TIME_MILLIS, 0L)
+                .putLong(KEY_MANUAL_ELAPSED_DEADLINE, 0L)
+                .putInt(KEY_MANUAL_BOOT_COUNT, -1)
+                .putBoolean(KEY_IS_STRICT, false)
+                .remove(KEY_SESSION_ALLOWED_PACKAGES)
+                .putBoolean(KEY_HAS_SESSION_SNAPSHOT, false)
+                .putInt(KEY_PARACHUTE_COUNT, nextParachuteCount)
+                .putLong(KEY_COOLDOWN_UNTIL_MILLIS, 0L)
+                .putLong(KEY_COOLDOWN_ELAPSED_UNTIL, 0L)
+                .putInt(KEY_COOLDOWN_BOOT_COUNT, -1)
+
+            if (state.activeScheduleKeys.isNotEmpty()) {
+                val mergedBypass = readStringSet(sp, KEY_BYPASSED_SCHEDULE_KEYS).toMutableSet()
+                mergedBypass.addAll(state.activeScheduleKeys)
+                editor.putStringSet(KEY_BYPASSED_SCHEDULE_KEYS, mergedBypass)
+                editor.putLong(KEY_BYPASSED_UNTIL_MILLIS, bypassUntil)
+                editor.putLong(KEY_BYPASSED_ELAPSED_UNTIL, bypassElapsedUntil)
+                editor.putInt(KEY_BYPASSED_BOOT_COUNT, bootCount)
+            }
+        }
     }
 
     fun toStatusJSObject(context: Context, nowMillis: Long = System.currentTimeMillis()): JSObject {

@@ -4,9 +4,14 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -30,10 +35,14 @@ class LockScreenActivity : AppCompatActivity() {
     private lateinit var btnReturnToBlockit: Button
     private lateinit var btnEmergencyParachute: Button
     private lateinit var tvParachuteStatus: TextView
+    private lateinit var llAllowedAppsSection: LinearLayout
+    private lateinit var llAllowedAppsList: LinearLayout
+    private lateinit var tvAllowedAppsEmpty: TextView
 
     private val tickerHandler = Handler(Looper.getMainLooper())
     private var blockedPackage: String = ""
     private var blockedAppName: String = ""
+    private var lastRenderedAllowedPackages: Set<String>? = null
 
     private val tickerRunnable = object : Runnable {
         override fun run() {
@@ -73,6 +82,9 @@ class LockScreenActivity : AppCompatActivity() {
         btnReturnToBlockit = findViewById(R.id.btnReturnToBlockit)
         btnEmergencyParachute = findViewById(R.id.btnEmergencyParachute)
         tvParachuteStatus = findViewById(R.id.tvParachuteStatus)
+        llAllowedAppsSection = findViewById(R.id.llAllowedAppsSection)
+        llAllowedAppsList = findViewById(R.id.llAllowedAppsList)
+        tvAllowedAppsEmpty = findViewById(R.id.tvAllowedAppsEmpty)
 
         extractBlockedTarget(intent)
 
@@ -89,7 +101,7 @@ class LockScreenActivity : AppCompatActivity() {
         btnEmergencyParachute.setOnClickListener {
             val result = BlockitStateStore.attemptParachuteUnlock(this, System.currentTimeMillis())
             if (result.unlocked) {
-                BlockitBlockerService.startOrSync(this)
+                LockForegroundService.startOrSync(this)
                 finish()
             } else {
                 refreshUiState()
@@ -98,7 +110,13 @@ class LockScreenActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                navigateHome()
+                val returnIntent = Intent(this@LockScreenActivity, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                }
+                startActivity(returnIntent)
+                finish()
             }
         })
     }
@@ -132,11 +150,11 @@ class LockScreenActivity : AppCompatActivity() {
     }
 
     private fun extractBlockedTarget(sourceIntent: Intent?) {
-        val pkg = sourceIntent?.getStringExtra(BlockitBlockerService.EXTRA_BLOCKED_PACKAGE).orEmpty()
-        val label = sourceIntent?.getStringExtra(BlockitBlockerService.EXTRA_BLOCKED_APP_NAME).orEmpty()
+        val pkg = sourceIntent?.getStringExtra(LockForegroundService.EXTRA_BLOCKED_PACKAGE).orEmpty()
+        val label = sourceIntent?.getStringExtra(LockForegroundService.EXTRA_BLOCKED_APP_NAME).orEmpty()
         if (pkg.isNotEmpty()) {
             blockedPackage = pkg
-            blockedAppName = label.ifBlank { BlockitBlockerService.resolveAppName(this, pkg) }
+            blockedAppName = label.ifBlank { LockForegroundService.resolveAppName(this, pkg) }
         } else if (blockedPackage.isEmpty()) {
             blockedPackage = "restricted.application"
             blockedAppName = "Blocked App"
@@ -152,7 +170,7 @@ class LockScreenActivity : AppCompatActivity() {
             BlockitStateStore.broadcastStateChanged(this)
         }
         if (!state.isEnforcementActive) {
-            BlockitBlockerService.startOrSync(this)
+            LockForegroundService.startOrSync(this)
             finish()
             return false
         }
@@ -209,7 +227,117 @@ class LockScreenActivity : AppCompatActivity() {
             }
         }
 
+        if (lastRenderedAllowedPackages != state.effectiveAllowedPackages) {
+            lastRenderedAllowedPackages = state.effectiveAllowedPackages.toSet()
+            renderAllowedApps(state.effectiveAllowedPackages)
+        }
+
         return true
+    }
+
+    private fun renderAllowedApps(allowedPackages: Set<String>) {
+        llAllowedAppsList.removeAllViews()
+        val launchable = allowedPackages
+            .mapNotNull { pkg ->
+                val launchIntent = packageManager.getLaunchIntentForPackage(pkg) ?: return@mapNotNull null
+                val appName = LockForegroundService.resolveAppName(this, pkg)
+                Triple(pkg, appName, launchIntent)
+            }
+            .sortedBy { it.second.lowercase(Locale.US) }
+
+        if (launchable.isEmpty()) {
+            llAllowedAppsList.visibility = View.GONE
+            tvAllowedAppsEmpty.visibility = View.VISIBLE
+            return
+        }
+
+        llAllowedAppsList.visibility = View.VISIBLE
+        tvAllowedAppsEmpty.visibility = View.GONE
+        val density = resources.displayMetrics.density
+        val padH = (12 * density).toInt()
+        val padV = (10 * density).toInt()
+        val iconSize = (28 * density).toInt()
+        val spacing = (8 * density).toInt()
+
+        for ((index, entry) in launchable.withIndex()) {
+            val (pkg, appName, launchIntent) = entry
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_lock_badge)
+                setPadding(padH, padV, padH, padV)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (index > 0) topMargin = spacing
+                }
+                setOnClickListener {
+                    try {
+                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(launchIntent)
+                        finish()
+                    } catch (_: Exception) {
+                        Toast.makeText(
+                            this@LockScreenActivity,
+                            "Unable to open $appName",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+
+            val iconView = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize).apply {
+                    marginEnd = (10 * density).toInt()
+                }
+                try {
+                    setImageDrawable(packageManager.getApplicationIcon(pkg))
+                } catch (_: Exception) {
+                    setImageResource(android.R.drawable.sym_def_app_icon)
+                }
+            }
+
+            val textStack = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+            }
+
+            val titleView = TextView(this).apply {
+                text = appName
+                setTextColor(ContextCompat.getColor(this@LockScreenActivity, R.color.blockit_ink_primary))
+                textSize = 13f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+
+            val pkgView = TextView(this).apply {
+                text = pkg
+                setTextColor(ContextCompat.getColor(this@LockScreenActivity, R.color.blockit_ink_muted))
+                textSize = 10f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+
+            val openTag = TextView(this).apply {
+                text = "OPEN →"
+                setTextColor(ContextCompat.getColor(this@LockScreenActivity, R.color.blockit_ok))
+                textSize = 10f
+            }
+
+            textStack.addView(titleView)
+            textStack.addView(pkgView)
+            row.addView(iconView)
+            row.addView(textStack)
+            row.addView(openTag)
+            llAllowedAppsList.addView(row)
+        }
     }
 
     private fun navigateHome() {

@@ -1,14 +1,16 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Blockit</string>
-    <string name="title_activity_main">Blockit</string>
+    <string name="app_name">FLUX</string>
+    <string name="title_activity_main">FLUX</string>
     <string name="package_name">com.fluxos.blockit</string>
     <string name="custom_url_scheme">com.fluxos.blockit</string>
 
-    <string name="blockit_accessibility_description">Monitors foreground windows during active Blockit Strict Lock sessions to prevent bypassing or tampering with Android Settings.</string>
-    <string name="blockit_notification_channel_name">Blockit Containment Engine</string>
-    <string name="blockit_notification_channel_description">Keeps Blockit app locks and Keep Me Out schedules active.</string>
-    <string name="blockit_lock_header">05 // BLOCKIT CONTAINMENT</string>
-    <string name="blockit_return_to_app">Return to Blockit</string>
+    <string name="blockit_accessibility_description">FLUX · Focus Blocker — Monitors foreground windows during active Strict Lock sessions to prevent bypassing or tampering with Android Settings.</string>
+    <string name="blockit_notification_channel_name">FLUX Focus Guard</string>
+    <string name="blockit_notification_channel_description">Keeps FLUX app locks and Keep Me Out schedules active.</string>
+    <string name="blockit_lock_header">05 // FLUX CONTAINMENT</string>
+    <string name="blockit_return_to_app">Return to FLUX</string>
     <string name="blockit_parachute_unlock">Emergency Parachute Unlock</string>
+    <string name="blockit_device_admin_label">FLUX Uninstall Guard</string>
+    <string name="blockit_device_admin_description">Protects FLUX from being uninstalled while focus lock sessions are active.</string>
 </resources>
