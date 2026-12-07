@@ -1,4 +1,4 @@
-const CACHE_NAME = 'flux-v3.20.0';
+const CACHE_NAME = 'flux-v3.21.0';
 
 const PRECACHE_ASSETS = [
   './',
